@@ -1,0 +1,205 @@
+'use client';
+
+import React, { createContext, useContext, useEffect, useState, useCallback, useMemo, useRef } from 'react';
+import { useRouter } from 'next/navigation';
+import { createClient } from '@/lib/supabase/client';
+import type { User, Session } from '@supabase/supabase-js';
+
+interface Profile {
+  id: string;
+  name: string;
+  email: string;
+  avatar_url: string | null;
+}
+
+interface AuthContextType {
+  user: User | null;
+  profile: Profile | null;
+  session: Session | null;
+  loading: boolean;
+  signUp: (email: string, password: string, name: string) => Promise<{ error: string | null }>;
+  signIn: (email: string, password: string) => Promise<{ error: string | null }>;
+  signInWithGoogle: () => Promise<void>;
+  signOut: () => Promise<void>;
+  refreshProfile: () => Promise<void>;
+}
+
+const AuthContext = createContext<AuthContextType | undefined>(undefined);
+
+export function AuthProvider({ children }: { children: React.ReactNode }) {
+  const [user, setUser] = useState<User | null>(null);
+  const [profile, setProfile] = useState<Profile | null>(null);
+  const [session, setSession] = useState<Session | null>(null);
+  const [loading, setLoading] = useState(true);
+  const supabase = useMemo(() => createClient(), []);
+  const router = useRouter();
+  const initialized = useRef(false);
+  const profileCache = useRef<Record<string, Profile>>({});
+
+  const fetchProfile = useCallback(async (authUser: User) => {
+    // Return cached profile instantly if we have it
+    if (profileCache.current[authUser.id]) {
+      setProfile(profileCache.current[authUser.id]);
+      return;
+    }
+
+    const { data } = await supabase
+      .from('profiles')
+      .select('*')
+      .eq('id', authUser.id)
+      .single();
+
+    if (data) {
+      profileCache.current[authUser.id] = data;
+      setProfile(data);
+      return;
+    }
+
+    // Profile doesn't exist yet – create it from auth metadata
+    const name =
+      authUser.user_metadata?.name ||
+      authUser.user_metadata?.full_name ||
+      authUser.email?.split('@')[0] ||
+      'User';
+
+    const { data: newProfile } = await supabase
+      .from('profiles')
+      .upsert(
+        {
+          id: authUser.id,
+          name,
+          email: authUser.email || '',
+          avatar_url: authUser.user_metadata?.avatar_url || null,
+        },
+        { onConflict: 'id' }
+      )
+      .select()
+      .single();
+
+    if (newProfile) {
+      profileCache.current[authUser.id] = newProfile;
+    }
+    setProfile(newProfile);
+  }, [supabase]);
+
+  useEffect(() => {
+    // Prevent double initialization in React strict mode
+    if (initialized.current) return;
+    initialized.current = true;
+
+    const init = async () => {
+      // getSession() reads from local storage first (fast), then validates
+      const { data: { session } } = await supabase.auth.getSession();
+      setSession(session);
+      setUser(session?.user ?? null);
+
+      if (session?.user) {
+        // Don't block loading on profile fetch — set loading false immediately
+        // so pages can start rendering with the user
+        setLoading(false);
+        fetchProfile(session.user);
+      } else {
+        setLoading(false);
+      }
+    };
+
+    init();
+
+    const { data: { subscription } } = supabase.auth.onAuthStateChange(
+      async (event, session) => {
+        setSession(session);
+        setUser(session?.user ?? null);
+        if (session?.user) {
+          await fetchProfile(session.user);
+        } else {
+          setProfile(null);
+        }
+        setLoading(false);
+      }
+    );
+
+    return () => subscription.unsubscribe();
+  }, [supabase, fetchProfile]);
+
+  const signUp = async (email: string, password: string, name: string) => {
+    const { data, error } = await supabase.auth.signUp({
+      email,
+      password,
+      options: {
+        data: { name },
+      },
+    });
+
+    if (error) {
+      return { error: error.message };
+    }
+
+    if (data.session) {
+      router.push('/');
+      router.refresh();
+    }
+
+    return { error: null };
+  };
+
+  const signIn = async (email: string, password: string) => {
+    const { error } = await supabase.auth.signInWithPassword({
+      email,
+      password,
+    });
+    return { error: error?.message ?? null };
+  };
+
+  const signInWithGoogle = async () => {
+    await supabase.auth.signInWithOAuth({
+      provider: 'google',
+      options: {
+        redirectTo: `${window.location.origin}/auth/callback`,
+      },
+    });
+  };
+
+  const signOut = async () => {
+    await supabase.auth.signOut();
+    setUser(null);
+    setProfile(null);
+    setSession(null);
+    profileCache.current = {};
+    router.push('/login');
+    router.refresh();
+  };
+
+  const refreshProfile = async () => {
+    if (user) {
+      // Clear cache so we get fresh data
+      delete profileCache.current[user.id];
+      await fetchProfile(user);
+    }
+  };
+
+  return (
+    <AuthContext.Provider
+      value={{
+        user,
+        profile,
+        session,
+        loading,
+        signUp,
+        signIn,
+        signInWithGoogle,
+        signOut,
+        refreshProfile,
+      }}
+    >
+      {children}
+    </AuthContext.Provider>
+  );
+}
+
+export function useAuth() {
+  const context = useContext(AuthContext);
+  if (context === undefined) {
+    throw new Error('useAuth must be used within an AuthProvider');
+  }
+  return context;
+}

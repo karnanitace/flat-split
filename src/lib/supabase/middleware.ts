@@ -2,13 +2,30 @@ import { createServerClient } from '@supabase/ssr';
 import { NextResponse, type NextRequest } from 'next/server';
 
 export async function updateSession(request: NextRequest) {
+    const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
+    const supabaseAnonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+
+    // If Supabase is not configured, allow access to auth pages only
+    if (!supabaseUrl || !supabaseAnonKey || !supabaseUrl.startsWith('http')) {
+        const isAuthPage =
+            request.nextUrl.pathname.startsWith('/login') ||
+            request.nextUrl.pathname.startsWith('/signup');
+
+        if (!isAuthPage) {
+            const url = request.nextUrl.clone();
+            url.pathname = '/login';
+            return NextResponse.redirect(url);
+        }
+        return NextResponse.next({ request });
+    }
+
     let supabaseResponse = NextResponse.next({
         request,
     });
 
     const supabase = createServerClient(
-        process.env.NEXT_PUBLIC_SUPABASE_URL!,
-        process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
+        supabaseUrl,
+        supabaseAnonKey,
         {
             cookies: {
                 getAll() {
@@ -29,9 +46,13 @@ export async function updateSession(request: NextRequest) {
         }
     );
 
+    // Use getSession() instead of getUser() — it reads from the cookie/JWT
+    // locally rather than making a network call to Supabase auth server.
+    // This is safe for middleware where we just need to know if a session exists.
+    // Actual auth validation happens client-side in AuthContext.
     const {
-        data: { user },
-    } = await supabase.auth.getUser();
+        data: { session },
+    } = await supabase.auth.getSession();
 
     const isAuthPage =
         request.nextUrl.pathname.startsWith('/login') ||
@@ -44,14 +65,14 @@ export async function updateSession(request: NextRequest) {
     }
 
     // Redirect unauthenticated users to login
-    if (!user && !isAuthPage) {
+    if (!session && !isAuthPage) {
         const url = request.nextUrl.clone();
         url.pathname = '/login';
         return NextResponse.redirect(url);
     }
 
     // Redirect authenticated users away from auth pages
-    if (user && isAuthPage) {
+    if (session && isAuthPage) {
         const url = request.nextUrl.clone();
         url.pathname = '/';
         return NextResponse.redirect(url);

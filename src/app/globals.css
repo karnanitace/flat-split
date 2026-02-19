@@ -1,26 +1,101 @@
 @import "tailwindcss";
 
-:root {
-  --background: #ffffff;
-  --foreground: #171717;
-}
-
 @theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+  --color-primary: #6C5CE7;
+  --color-primary-light: #A29BFE;
+  --color-primary-dark: #5A4BD1;
+  --color-secondary: #00CEC9;
+  --color-secondary-light: #55EFC4;
+  --color-accent: #FD79A8;
+  --color-accent-light: #FDCB6E;
+  --color-success: #00B894;
+  --color-danger: #FF6B6B;
+  --color-warning: #FDCB6E;
+
+  --color-dark-bg: #0F0F1A;
+  --color-dark-card: #1A1A2E;
+  --color-dark-surface: #232340;
+  --color-dark-border: #2D2D50;
+  --color-dark-text: #E8E8F0;
+  --color-dark-muted: #8B8BA3;
+
+  --color-light-bg: #F8F9FE;
+  --color-light-card: #FFFFFF;
+  --color-light-surface: #F0F0F8;
+  --color-light-border: #E4E4EE;
+  --color-light-text: #1A1A2E;
+  --color-light-muted: #6B6B80;
+
+  --font-sans: 'Inter', system-ui, -apple-system, sans-serif;
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
+/* Light mode (default) */
+:root {
+  --bg: var(--color-light-bg);
+  --card: var(--color-light-card);
+  --surface: var(--color-light-surface);
+  --border: var(--color-light-border);
+  --text: var(--color-light-text);
+  --muted: var(--color-light-muted);
+}
+
+/* Dark mode */
+.dark {
+  --bg: var(--color-dark-bg);
+  --card: var(--color-dark-card);
+  --surface: var(--color-dark-surface);
+  --border: var(--color-dark-border);
+  --text: var(--color-dark-text);
+  --muted: var(--color-dark-muted);
+}
+
+* {
+  -webkit-tap-highlight-color: transparent;
 }
 
 body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  overscroll-behavior: none;
+  overflow-x: hidden;
+}
+
+/* Scrollbar styling */
+::-webkit-scrollbar {
+  width: 0px;
+  background: transparent;
+}
+
+/* Input autofill styling */
+input:-webkit-autofill,
+input:-webkit-autofill:hover,
+input:-webkit-autofill:focus {
+  -webkit-box-shadow: 0 0 0px 1000px var(--card) inset;
+  -webkit-text-fill-color: var(--text);
+  transition: background-color 5000s ease-in-out 0s;
+}
+
+/* Bottom sheet backdrop */
+.bottom-sheet-backdrop {
+  backdrop-filter: blur(4px);
+  -webkit-backdrop-filter: blur(4px);
+}
+
+/* Gradient text helper */
+.gradient-text {
+  background: linear-gradient(135deg, var(--color-primary), var(--color-secondary));
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+  background-clip: text;
+}
+
+/* Glass card effect */
+.glass-card {
+  background: rgba(255, 255, 255, 0.08);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border: 1px solid rgba(255, 255, 255, 0.1);
 }
