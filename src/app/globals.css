@@ -99,3 +99,18 @@ input:-webkit-autofill:focus {
   -webkit-backdrop-filter: blur(12px);
   border: 1px solid rgba(255, 255, 255, 0.1);
 }
+
+/* Image crop styling */
+.ReactCrop__crop-selection {
+  border: 2px solid var(--color-primary) !important;
+  border-radius: 8px;
+  box-shadow: 0 0 0 9999px rgba(0, 0, 0, 0.5);
+}
+
+.ReactCrop__drag-handle {
+  background-color: var(--color-primary) !important;
+  border: 2px solid white !important;
+  border-radius: 50%;
+  width: 12px !important;
+  height: 12px !important;
+}
