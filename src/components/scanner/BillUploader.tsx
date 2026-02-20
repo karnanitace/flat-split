@@ -15,7 +15,50 @@ interface BillUploaderProps {
 type UploaderStep = 'pick' | 'crop' | 'confirm';
 
 /**
- * Convert a crop selection on an image element to a File blob.
+ * Maximum dimension (width or height) for images sent to the AI.
+ * Phone cameras produce 4000-5000px images which create huge base64 payloads.
+ * 2048px is more than enough for receipt text recognition.
+ */
+const MAX_IMAGE_DIMENSION = 2048;
+const JPEG_QUALITY = 0.85;
+
+/**
+ * Compress and resize an image file to reduce payload size for mobile uploads.
+ * A typical phone photo (10-15MB) becomes ~200-500KB after this.
+ */
+function compressImage(file: File): Promise<File> {
+  return new Promise((resolve) => {
+    const img = new Image();
+    img.onload = () => {
+      let { width, height } = img;
+
+      // Downscale if larger than max dimension
+      if (width > MAX_IMAGE_DIMENSION || height > MAX_IMAGE_DIMENSION) {
+        const ratio = Math.min(MAX_IMAGE_DIMENSION / width, MAX_IMAGE_DIMENSION / height);
+        width = Math.round(width * ratio);
+        height = Math.round(height * ratio);
+      }
+
+      const canvas = document.createElement('canvas');
+      canvas.width = width;
+      canvas.height = height;
+      const ctx = canvas.getContext('2d')!;
+      ctx.drawImage(img, 0, 0, width, height);
+
+      canvas.toBlob(
+        (blob) => {
+          resolve(new File([blob!], file.name, { type: 'image/jpeg' }));
+        },
+        'image/jpeg',
+        JPEG_QUALITY
+      );
+    };
+    img.src = URL.createObjectURL(file);
+  });
+}
+
+/**
+ * Convert a crop selection on an image element to a compressed File blob.
  */
 function getCroppedFile(
   image: HTMLImageElement,
@@ -26,8 +69,18 @@ function getCroppedFile(
   const scaleX = image.naturalWidth / image.width;
   const scaleY = image.naturalHeight / image.height;
 
-  canvas.width = crop.width * scaleX;
-  canvas.height = crop.height * scaleY;
+  let cropW = crop.width * scaleX;
+  let cropH = crop.height * scaleY;
+
+  // Cap output dimensions
+  if (cropW > MAX_IMAGE_DIMENSION || cropH > MAX_IMAGE_DIMENSION) {
+    const ratio = Math.min(MAX_IMAGE_DIMENSION / cropW, MAX_IMAGE_DIMENSION / cropH);
+    cropW = Math.round(cropW * ratio);
+    cropH = Math.round(cropH * ratio);
+  }
+
+  canvas.width = cropW;
+  canvas.height = cropH;
 
   const ctx = canvas.getContext('2d')!;
   ctx.drawImage(
@@ -38,8 +91,8 @@ function getCroppedFile(
     crop.height * scaleY,
     0,
     0,
-    canvas.width,
-    canvas.height
+    cropW,
+    cropH
   );
 
   return new Promise((resolve) => {
@@ -48,7 +101,7 @@ function getCroppedFile(
         resolve(new File([blob!], fileName, { type: 'image/jpeg' }));
       },
       'image/jpeg',
-      0.92
+      JPEG_QUALITY
     );
   });
 }
@@ -123,10 +176,15 @@ export default function BillUploader({ onUpload, loading }: BillUploaderProps) {
   };
 
   const handleSubmit = async () => {
-    const fileToUpload = croppedFile || originalFile;
-    if (fileToUpload) {
-      await onUpload(fileToUpload);
+    let fileToUpload = croppedFile || originalFile;
+    if (!fileToUpload) return;
+
+    // If no crop was applied, compress the original (phone photos can be 10-15MB)
+    if (!croppedFile && originalFile) {
+      fileToUpload = await compressImage(originalFile);
     }
+
+    await onUpload(fileToUpload);
   };
 
   const clearAll = () => {
