@@ -26,6 +26,9 @@ interface AuthContextType {
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
+// Module-level cache survives HMR and re-mounts
+const profileCache: Record<string, Profile> = {};
+
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
   const [profile, setProfile] = useState<Profile | null>(null);
@@ -33,84 +36,90 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [loading, setLoading] = useState(true);
   const supabase = useMemo(() => createClient(), []);
   const router = useRouter();
-  const initialized = useRef(false);
-  const profileCache = useRef<Record<string, Profile>>({});
 
   const fetchProfile = useCallback(async (authUser: User) => {
-    // Return cached profile instantly if we have it
-    if (profileCache.current[authUser.id]) {
-      setProfile(profileCache.current[authUser.id]);
+    // Return cached profile instantly
+    if (profileCache[authUser.id]) {
+      setProfile(profileCache[authUser.id]);
       return;
     }
 
-    const { data } = await supabase
-      .from('profiles')
-      .select('*')
-      .eq('id', authUser.id)
-      .single();
+    try {
+      const { data } = await supabase
+        .from('profiles')
+        .select('*')
+        .eq('id', authUser.id)
+        .single();
 
-    if (data) {
-      profileCache.current[authUser.id] = data;
-      setProfile(data);
-      return;
+      if (data) {
+        profileCache[authUser.id] = data;
+        setProfile(data);
+        return;
+      }
+
+      // Profile doesn't exist yet – create it
+      const name =
+        authUser.user_metadata?.name ||
+        authUser.user_metadata?.full_name ||
+        authUser.email?.split('@')[0] ||
+        'User';
+
+      const { data: newProfile } = await supabase
+        .from('profiles')
+        .upsert(
+          {
+            id: authUser.id,
+            name,
+            email: authUser.email || '',
+            avatar_url: authUser.user_metadata?.avatar_url || null,
+          },
+          { onConflict: 'id' }
+        )
+        .select()
+        .single();
+
+      if (newProfile) {
+        profileCache[authUser.id] = newProfile;
+      }
+      setProfile(newProfile);
+    } catch (err) {
+      console.error('Failed to fetch profile:', err);
     }
-
-    // Profile doesn't exist yet – create it from auth metadata
-    const name =
-      authUser.user_metadata?.name ||
-      authUser.user_metadata?.full_name ||
-      authUser.email?.split('@')[0] ||
-      'User';
-
-    const { data: newProfile } = await supabase
-      .from('profiles')
-      .upsert(
-        {
-          id: authUser.id,
-          name,
-          email: authUser.email || '',
-          avatar_url: authUser.user_metadata?.avatar_url || null,
-        },
-        { onConflict: 'id' }
-      )
-      .select()
-      .single();
-
-    if (newProfile) {
-      profileCache.current[authUser.id] = newProfile;
-    }
-    setProfile(newProfile);
   }, [supabase]);
 
   useEffect(() => {
-    // Prevent double initialization in React strict mode
-    if (initialized.current) return;
-    initialized.current = true;
+    let cancelled = false;
 
     const init = async () => {
-      // getSession() reads from local storage first (fast), then validates
-      const { data: { session } } = await supabase.auth.getSession();
-      setSession(session);
-      setUser(session?.user ?? null);
+      try {
+        const { data: { session } } = await supabase.auth.getSession();
+        if (cancelled) return;
 
-      if (session?.user) {
-        // Don't block loading on profile fetch — set loading false immediately
-        // so pages can start rendering with the user
-        setLoading(false);
-        fetchProfile(session.user);
-      } else {
-        setLoading(false);
+        setSession(session);
+        setUser(session?.user ?? null);
+
+        if (session?.user) {
+          // Fire profile fetch in background, don't block loading
+          fetchProfile(session.user);
+        }
+      } catch (err) {
+        console.error('Auth init error:', err);
+      } finally {
+        if (!cancelled) {
+          setLoading(false);
+        }
       }
     };
 
     init();
 
     const { data: { subscription } } = supabase.auth.onAuthStateChange(
-      async (event, session) => {
+      async (_event, session) => {
+        if (cancelled) return;
         setSession(session);
         setUser(session?.user ?? null);
         if (session?.user) {
-          await fetchProfile(session.user);
+          fetchProfile(session.user);
         } else {
           setProfile(null);
         }
@@ -118,7 +127,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       }
     );
 
-    return () => subscription.unsubscribe();
+    return () => {
+      cancelled = true;
+      subscription.unsubscribe();
+    };
   }, [supabase, fetchProfile]);
 
   const signUp = async (email: string, password: string, name: string) => {
@@ -164,15 +176,15 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     setUser(null);
     setProfile(null);
     setSession(null);
-    profileCache.current = {};
+    // Clear profile cache
+    Object.keys(profileCache).forEach(k => delete profileCache[k]);
     router.push('/login');
     router.refresh();
   };
 
   const refreshProfile = async () => {
     if (user) {
-      // Clear cache so we get fresh data
-      delete profileCache.current[user.id];
+      delete profileCache[user.id];
       await fetchProfile(user);
     }
   };

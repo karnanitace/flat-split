@@ -12,13 +12,16 @@ import { formatCurrency } from '@/lib/balances';
 import { Activity as ActivityIcon, ArrowDownLeft, ArrowUpRight } from 'lucide-react';
 
 export default function ActivityPage() {
-  const { user } = useAuth();
+  const { user, loading: authLoading } = useAuth();
   const supabase = useMemo(() => createClient(), []);
   const [activities, setActivities] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    if (!user) return;
+    if (!user) {
+      setLoading(false);
+      return;
+    }
 
     const fetchActivity = async () => {
       // Get user's group IDs
@@ -95,7 +98,7 @@ export default function ActivityPage() {
     fetchActivity();
   }, [user, supabase]);
 
-  if (loading) return <LoadingSpinner />;
+  if (authLoading) return <LoadingSpinner />;
 
   return (
     <div className="px-4 pt-6 space-y-5">

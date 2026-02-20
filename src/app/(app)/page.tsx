@@ -29,7 +29,10 @@ export default function DashboardPage() {
   const supabase = useMemo(() => createClient(), []);
 
   useEffect(() => {
-    if (!user) return;
+    if (!user) {
+      setLoading(false);
+      return;
+    }
 
     const fetchData = async () => {
       // Fetch user's groups
@@ -142,7 +145,7 @@ export default function DashboardPage() {
     fetchData();
   }, [user, supabase]);
 
-  if (authLoading || loading) {
+  if (authLoading) {
     return <LoadingSpinner />;
   }
 

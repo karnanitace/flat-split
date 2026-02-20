@@ -27,7 +27,7 @@ import Link from 'next/link';
 
 export default function GroupDetailPage() {
   const { id } = useParams<{ id: string }>();
-  const { user } = useAuth();
+  const { user, loading: authLoading } = useAuth();
   const supabase = useMemo(() => createClient(), []);
 
   const [group, setGroup] = useState<any>(null);
@@ -42,7 +42,10 @@ export default function GroupDetailPage() {
   const [activeTab, setActiveTab] = useState<'expenses' | 'balances'>('expenses');
 
   const fetchData = useCallback(async () => {
-    if (!user) return;
+    if (!user) {
+      setLoading(false);
+      return;
+    }
 
     // Fetch group
     const { data: groupData } = await supabase
@@ -170,7 +173,7 @@ export default function GroupDetailPage() {
     }
   };
 
-  if (loading) return <LoadingSpinner />;
+  if (authLoading) return <LoadingSpinner />;
   if (!group) return <div className="p-4 text-center" style={{ color: 'var(--muted)' }}>Group not found</div>;
 
   return (

@@ -12,13 +12,16 @@ import Avatar from '@/components/ui/Avatar';
 import { Plus, Users, ChevronRight } from 'lucide-react';
 
 export default function GroupsPage() {
-  const { user } = useAuth();
+  const { user, loading: authLoading } = useAuth();
   const [groups, setGroups] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const supabase = useMemo(() => createClient(), []);
 
   useEffect(() => {
-    if (!user) return;
+    if (!user) {
+      setLoading(false);
+      return;
+    }
 
     const fetchGroups = async () => {
       const { data: memberships } = await supabase
@@ -47,7 +50,7 @@ export default function GroupsPage() {
     fetchGroups();
   }, [user, supabase]);
 
-  if (loading) return <LoadingSpinner />;
+  if (authLoading) return <LoadingSpinner />;
 
   return (
     <div className="px-4 pt-6 space-y-5">
