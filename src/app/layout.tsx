@@ -11,6 +11,11 @@ export const metadata: Metadata = {
   title: "FlatSplit – Smart Bill Splitting",
   description: "Split bills with your flatmates. AI-powered receipt scanning for German supermarket receipts.",
   manifest: "/manifest.json",
+  icons: {
+    icon: "/flat_split_logo.png",
+    shortcut: "/flat_split_logo.png",
+    apple: "/flat_split_logo.png",
+  },
 };
 
 export const viewport: Viewport = {

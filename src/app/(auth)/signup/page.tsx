@@ -5,6 +5,7 @@ import { motion } from 'framer-motion';
 import { useFormik } from 'formik';
 import * as Yup from 'yup';
 import Link from 'next/link';
+import Image from 'next/image';
 import { useRouter } from 'next/navigation';
 import { useAuth } from '@/contexts/AuthContext';
 import Button from '@/components/ui/Button';
@@ -80,10 +81,16 @@ export default function SignupPage() {
             initial={{ scale: 0.5, opacity: 0 }}
             animate={{ scale: 1, opacity: 1 }}
             transition={{ delay: 0.1, type: 'spring', stiffness: 200 }}
-            className="w-16 h-16 rounded-2xl mx-auto mb-4 flex items-center justify-center text-2xl"
-            style={{ background: 'linear-gradient(135deg, var(--color-primary), var(--color-secondary))' }}
+            className="w-40 h-40 mx-auto mb-4"
           >
-            💰
+            <Image
+              src="/flat_split_logo.png"
+              alt="FlatSplit Logo"
+              width={190}
+              height={190}
+              className="w-full h-full object-contain"
+              priority
+            />
           </motion.div>
           <h1 className="text-2xl font-bold gradient-text">Create Account</h1>
           <p className="text-sm mt-1" style={{ color: 'var(--muted)' }}>

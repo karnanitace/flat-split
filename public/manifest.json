@@ -1,0 +1,17 @@
+{
+    "name": "FlatSplit – Smart Bill Splitting",
+    "short_name": "FlatSplit",
+    "description": "Split bills with your flatmates. AI-powered receipt scanning.",
+    "start_url": "/",
+    "display": "standalone",
+    "background_color": "#0F0F1A",
+    "theme_color": "#7C3AED",
+    "icons": [
+        {
+            "src": "/flat_split_logo.png",
+            "sizes": "512x512",
+            "type": "image/png",
+            "purpose": "any maskable"
+        }
+    ]
+}

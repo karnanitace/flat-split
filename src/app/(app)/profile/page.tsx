@@ -7,6 +7,7 @@ import Card from '@/components/ui/Card';
 import Button from '@/components/ui/Button';
 import Avatar from '@/components/ui/Avatar';
 import LoadingSpinner from '@/components/ui/LoadingSpinner';
+import Image from 'next/image';
 import { LogOut, Moon, Sun, User, Mail, Shield } from 'lucide-react';
 
 export default function ProfilePage() {
@@ -138,10 +139,15 @@ export default function ProfilePage() {
       <Card padding="sm">
         <div className="flex items-center gap-3 p-2">
           <div
-            className="w-9 h-9 rounded-xl flex items-center justify-center"
-            style={{ background: 'linear-gradient(135deg, var(--color-primary), var(--color-secondary))' }}
+            className="w-12 h-12 rounded-xl flex items-center justify-center overflow-hidden"
           >
-            <span className="text-sm">💰</span>
+            <Image
+              src="/flat_split_logo.png"
+              alt="FlatSplit Logo"
+              width={48}
+              height={48}
+              className="w-full h-full object-contain"
+            />
           </div>
           <div className="flex-1">
             <p className="text-sm font-bold" style={{ color: 'var(--text)' }}>FlatSplit</p>
