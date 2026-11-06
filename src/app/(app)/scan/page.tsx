@@ -1,18 +1,22 @@
 'use client';
 
 import React, { useEffect, useState, useMemo } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
 import { useAuth } from '@/contexts/AuthContext';
 import { createClient } from '@/lib/supabase/client';
 import { processReceipt } from '@/app/actions/ocr';
 import { createExpense } from '@/app/actions/expenses';
 import BillUploader from '@/components/scanner/BillUploader';
 import ParsedItemsList from '@/components/scanner/ParsedItemsList';
-import Card from '@/components/ui/Card';
+import PageHeader from '@/components/layout/PageHeader';
 import Button from '@/components/ui/Button';
+import Card from '@/components/ui/Card';
+import EmptyState from '@/components/ui/EmptyState';
 import LoadingSpinner from '@/components/ui/LoadingSpinner';
+import Money from '@/components/ui/Money';
+import Notice from '@/components/ui/Notice';
 import type { ParsedReceipt, ParsedItem } from '@/app/actions/ocr';
-import { ScanLine, AlertCircle, CheckCircle } from 'lucide-react';
+import { Check } from 'lucide-react';
+import Link from 'next/link';
 
 type Step = 'upload' | 'processing' | 'results' | 'select-group' | 'done';
 
@@ -114,7 +118,7 @@ export default function ScanPage() {
   }) => {
     if (!selectedGroup || !receipt) return;
 
-    await createExpense({
+    const result = await createExpense({
       groupId: selectedGroup,
       description: receipt.storeName
         ? `${receipt.storeName} receipt`
@@ -131,6 +135,12 @@ export default function ScanPage() {
       })),
     });
 
+    if (result.error) {
+      setError(result.error);
+      return;
+    }
+
+    setError(null);
     setStep('done');
   };
 
@@ -144,154 +154,82 @@ export default function ScanPage() {
   };
 
   return (
-    <div className="px-4 pt-6 space-y-5">
-      {/* Header */}
-      <div>
-        <h1 className="text-xl font-bold flex items-center gap-2" style={{ color: 'var(--text)' }}>
-          <ScanLine size={22} style={{ color: 'var(--color-primary)' }} />
-          Scan Receipt
-        </h1>
-        <p className="text-xs mt-1" style={{ color: 'var(--muted)' }}>
-          Upload a receipt to automatically extract items &amp; prices
-        </p>
-      </div>
+    <div className="page page--narrow">
+      <PageHeader title="Scan receipt" subtitle="Upload a receipt to automatically extract items & prices" />
 
-      {/* Error */}
-      {error && (
-        <motion.div
-          initial={{ opacity: 0, y: -10 }}
-          animate={{ opacity: 1, y: 0 }}
-          className="flex items-center gap-2 p-3 rounded-xl"
-          style={{ background: 'rgba(255,107,107,0.1)' }}
-        >
-          <AlertCircle size={16} style={{ color: 'var(--color-danger)' }} />
-          <p className="text-xs" style={{ color: 'var(--color-danger)' }}>{error}</p>
-        </motion.div>
+      {error && <Notice>{error}</Notice>}
+
+      {step === 'upload' && <BillUploader onUpload={handleUpload} loading={loading} />}
+
+      {step === 'processing' && (
+        <div className="stack stack--tight" aria-live="polite">
+          <LoadingSpinner size={28} />
+          <h2>Analyzing receipt…</h2>
+          <p className="text-sm text-muted">AI is reading your receipt, this takes a few seconds.</p>
+        </div>
       )}
 
-      <AnimatePresence mode="wait">
-        {/* Step 1: Upload */}
-        {step === 'upload' && (
-          <motion.div
-            key="upload"
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-          >
-            <BillUploader onUpload={handleUpload} loading={loading} />
-          </motion.div>
-        )}
-
-        {/* Step 2: Processing */}
-        {step === 'processing' && (
-          <motion.div
-            key="processing"
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            className="text-center py-12"
-          >
-            <LoadingSpinner size={48} />
-            <h3 className="text-lg font-bold mt-4 mb-1" style={{ color: 'var(--text)' }}>
-              Analyzing Receipt...
-            </h3>
-            <p className="text-xs" style={{ color: 'var(--muted)' }}>
-              AI is reading your receipt — this takes a few seconds
+      {step === 'select-group' && receipt && (
+        <div className="stack">
+          <Card>
+            <p className="text-sm text-ink-2">
+              {receipt.storeName || 'Receipt'} scanned, {receipt.items.length} items
             </p>
-          </motion.div>
-        )}
+            <Money amount={receipt.total || 0} size="medium" />
+          </Card>
 
-        {/* Step 3: Select Group */}
-        {step === 'select-group' && receipt && (
-          <motion.div
-            key="select-group"
-            initial={{ opacity: 0, y: 10 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0 }}
-            className="space-y-4"
-          >
-            <Card>
-              <div className="text-center">
-                <CheckCircle size={32} className="mx-auto" style={{ color: 'var(--color-success)' }} />
-                <h3 className="font-bold mt-2" style={{ color: 'var(--text)' }}>
-                  Receipt Scanned!
-                </h3>
-                <p className="text-xs" style={{ color: 'var(--muted)' }}>
-                  {receipt.items.length} items · Total: €{receipt.total?.toFixed(2)}
-                  {receipt.storeName && ` · ${receipt.storeName}`}
-                </p>
-              </div>
-            </Card>
-
-            <h3 className="text-sm font-bold" style={{ color: 'var(--text)' }}>
-              Select a group to split with:
-            </h3>
+          <section className="stack stack--tight" aria-labelledby="scan-groups">
+            <div className="section-head">
+              <h2 id="scan-groups">Select a group to split with</h2>
+            </div>
 
             {groups.length === 0 ? (
-              <Card>
-                <p className="text-sm text-center py-3" style={{ color: 'var(--muted)' }}>
-                  Create a group first to split this receipt
-                </p>
-              </Card>
+              <EmptyState
+                title="No groups yet"
+                body="Create a group first to split this receipt."
+                action={
+                  <Link href="/groups/new" className="link">
+                    Create group
+                  </Link>
+                }
+              />
             ) : (
-              <div className="space-y-2">
+              <ul className="ledger">
                 {groups.map((group: any) => (
-                  <Card key={group.id} onClick={() => handleSelectGroup(group.id)}>
-                    <p className="text-sm font-semibold" style={{ color: 'var(--text)' }}>
-                      {group.name}
-                    </p>
-                  </Card>
+                  <li key={group.id} className="ledger__item">
+                    <button type="button" className="ledger__row" onClick={() => handleSelectGroup(group.id)}>
+                      <span className="ledger__main">
+                        <span className="ledger__title">{group.name}</span>
+                      </span>
+                    </button>
+                  </li>
                 ))}
-              </div>
+              </ul>
             )}
-          </motion.div>
-        )}
+          </section>
+        </div>
+      )}
 
-        {/* Step 4: Split Items */}
-        {step === 'results' && receipt && (
-          <motion.div
-            key="results"
-            initial={{ opacity: 0, y: 10 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0 }}
-          >
-            <ParsedItemsList
-              items={receipt.items}
-              total={receipt.total || 0}
-              storeName={receipt.storeName}
-              members={members}
-              onSubmit={handleSplitSubmit}
-            />
-          </motion.div>
-        )}
+      {step === 'results' && receipt && (
+        <ParsedItemsList
+          items={receipt.items}
+          total={receipt.total || 0}
+          storeName={receipt.storeName}
+          members={members}
+          onSubmit={handleSplitSubmit}
+        />
+      )}
 
-        {/* Step 5: Done */}
-        {step === 'done' && (
-          <motion.div
-            key="done"
-            initial={{ opacity: 0, scale: 0.9 }}
-            animate={{ opacity: 1, scale: 1 }}
-            className="text-center py-12"
-          >
-            <motion.div
-              initial={{ scale: 0 }}
-              animate={{ scale: 1 }}
-              transition={{ type: 'spring', stiffness: 300, damping: 15 }}
-              className="w-20 h-20 rounded-full mx-auto mb-4 flex items-center justify-center"
-              style={{ background: 'rgba(0,184,148,0.1)' }}
-            >
-              <CheckCircle size={40} style={{ color: 'var(--color-success)' }} />
-            </motion.div>
-            <h3 className="text-xl font-bold mb-1" style={{ color: 'var(--text)' }}>
-              Bill Split! 🎉
-            </h3>
-            <p className="text-sm mb-6" style={{ color: 'var(--muted)' }}>
-              Everyone&apos;s shares have been recorded
-            </p>
-            <Button onClick={reset}>Scan Another Receipt</Button>
-          </motion.div>
-        )}
-      </AnimatePresence>
+      {step === 'done' && (
+        <div className="empty" role="status">
+          <span className="ledger__glyph">
+            <Check size={18} strokeWidth={1.75} aria-hidden="true" />
+          </span>
+          <h2>Bill split</h2>
+          <p className="empty__body">Everyone&apos;s shares have been recorded.</p>
+          <Button onClick={reset}>Scan another receipt</Button>
+        </div>
+      )}
     </div>
   );
 }

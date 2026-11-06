@@ -3,8 +3,8 @@
 import React from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { motion } from 'framer-motion';
 import { Home, Users, ScanLine, Activity, User } from 'lucide-react';
+import Wordmark from '@/components/ui/Wordmark';
 
 const navItems = [
   { href: '/', icon: Home, label: 'Home' },
@@ -18,62 +18,33 @@ export default function BottomNav() {
   const pathname = usePathname();
 
   return (
-    <nav
-      className="fixed bottom-0 left-1/2 -translate-x-1/2 w-full max-w-md z-50"
-      style={{ background: 'var(--card)', borderTop: '1px solid var(--border)' }}
-    >
-      <div className="flex items-center justify-around px-2 py-2 pb-[env(safe-area-inset-bottom,8px)]">
-        {navItems.map((item) => {
-          const isActive =
-            item.href === '/'
-              ? pathname === '/'
-              : pathname.startsWith(item.href);
-          const Icon = item.icon;
-          const isScan = item.href === '/scan';
+    <nav className="nav" aria-label="Main">
+      <div className="nav__inner">
+        <Link href="/" className="nav__brand wordmark" aria-label="FlatSplit home">
+          <Wordmark />
+        </Link>
+        <ul className="nav__list">
+          {navItems.map((item) => {
+            const isActive =
+              item.href === '/'
+                ? pathname === '/'
+                : pathname.startsWith(item.href);
+            const Icon = item.icon;
 
-          return (
-            <Link
-              key={item.href}
-              href={item.href}
-              className="relative flex flex-col items-center gap-0.5 flex-1 py-1 transition-colors"
-            >
-              {isScan ? (
-                <motion.div
-                  whileTap={{ scale: 0.9 }}
-                  className="flex items-center justify-center w-12 h-12 -mt-5 rounded-full shadow-lg"
-                  style={{
-                    background: 'linear-gradient(135deg, var(--color-primary), var(--color-secondary))',
-                  }}
+            return (
+              <li key={item.href}>
+                <Link
+                  href={item.href}
+                  className="nav__link"
+                  aria-current={isActive ? 'page' : undefined}
                 >
-                  <Icon size={22} className="text-white" />
-                </motion.div>
-              ) : (
-                <>
-                  <div className="relative">
-                    <Icon
-                      size={22}
-                      style={{ color: isActive ? 'var(--color-primary)' : 'var(--muted)' }}
-                    />
-                    {isActive && (
-                      <motion.div
-                        layoutId="nav-indicator"
-                        className="absolute -bottom-1 left-1/2 -translate-x-1/2 w-1 h-1 rounded-full"
-                        style={{ background: 'var(--color-primary)' }}
-                        transition={{ type: 'spring', stiffness: 500, damping: 30 }}
-                      />
-                    )}
-                  </div>
-                  <span
-                    className="text-[10px] font-medium"
-                    style={{ color: isActive ? 'var(--color-primary)' : 'var(--muted)' }}
-                  >
-                    {item.label}
-                  </span>
-                </>
-              )}
-            </Link>
-          );
-        })}
+                  <Icon size={20} strokeWidth={1.75} aria-hidden="true" />
+                  {item.label}
+                </Link>
+              </li>
+            );
+          })}
+        </ul>
       </div>
     </nav>
   );

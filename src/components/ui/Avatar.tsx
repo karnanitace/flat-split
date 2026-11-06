@@ -5,34 +5,11 @@ import React from 'react';
 interface AvatarProps {
   name: string;
   src?: string | null;
-  size?: 'sm' | 'md' | 'lg';
+  size?: 'xs' | 'sm' | 'md' | 'lg';
   className?: string;
 }
 
-const sizes = {
-  sm: 'w-8 h-8 text-xs',
-  md: 'w-10 h-10 text-sm',
-  lg: 'w-14 h-14 text-lg',
-};
-
-const colors = [
-  '#6C5CE7',
-  '#00CEC9',
-  '#FD79A8',
-  '#FDCB6E',
-  '#00B894',
-  '#E17055',
-  '#74B9FF',
-  '#A29BFE',
-];
-
-function getColor(name: string): string {
-  let hash = 0;
-  for (let i = 0; i < name.length; i++) {
-    hash = name.charCodeAt(i) + ((hash << 5) - hash);
-  }
-  return colors[Math.abs(hash) % colors.length];
-}
+const pixels = { xs: 24, sm: 28, md: 36, lg: 64 };
 
 function getInitials(name: string): string {
   return name
@@ -46,20 +23,20 @@ function getInitials(name: string): string {
 export default function Avatar({ name, src, size = 'md', className = '' }: AvatarProps) {
   if (src) {
     return (
+      // eslint-disable-next-line @next/next/no-img-element
       <img
         src={src}
         alt={name}
-        className={`${sizes[size]} rounded-full object-cover ${className}`}
+        width={pixels[size]}
+        height={pixels[size]}
+        className={`avatar avatar--${size} ${className}`}
       />
     );
   }
 
   return (
-    <div
-      className={`${sizes[size]} rounded-full flex items-center justify-center font-bold text-white ${className}`}
-      style={{ background: getColor(name) }}
-    >
+    <span className={`avatar avatar--${size} ${className}`} aria-hidden="true">
       {getInitials(name)}
-    </div>
+    </span>
   );
 }

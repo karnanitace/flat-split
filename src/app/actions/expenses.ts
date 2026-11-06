@@ -7,6 +7,7 @@ export async function createExpense(formData: {
     groupId: string;
     description: string;
     totalAmount: number;
+    paidBy?: string;
     splitType: 'equal' | 'exact' | 'percentage' | 'items';
     splits: { userId: string; amountOwed: number }[];
     receiptUrl?: string;
@@ -20,12 +21,28 @@ export async function createExpense(formData: {
         return { error: 'Not authenticated' };
     }
 
+    const payerId = formData.paidBy || user.id;
+
+    // Someone else can only be the payer if they belong to this group
+    if (payerId !== user.id) {
+        const { data: payerMembership } = await supabase
+            .from('group_members')
+            .select('user_id')
+            .eq('group_id', formData.groupId)
+            .eq('user_id', payerId)
+            .maybeSingle();
+
+        if (!payerMembership) {
+            return { error: 'The payer must be a member of this group' };
+        }
+    }
+
     // Create expense
     const { data: expense, error: expenseError } = await supabase
         .from('expenses')
         .insert({
             group_id: formData.groupId,
-            paid_by: user.id,
+            paid_by: payerId,
             description: formData.description,
             total_amount: formData.totalAmount,
             split_type: formData.splitType,
@@ -36,6 +53,9 @@ export async function createExpense(formData: {
         .single();
 
     if (expenseError) {
+        if (payerId !== user.id && expenseError.code === '42501') {
+            return { error: 'You can only record expenses you paid yourself for now. Choose yourself as the payer.' };
+        }
         return { error: expenseError.message };
     }
 

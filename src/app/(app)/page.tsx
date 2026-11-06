@@ -1,15 +1,17 @@
 'use client';
 
 import React, { useEffect, useState, useMemo } from 'react';
-import { motion } from 'framer-motion';
 import { useAuth } from '@/contexts/AuthContext';
 import { createClient } from '@/lib/supabase/client';
 import BalanceSummary from '@/components/dashboard/BalanceSummary';
 import ExpenseCard from '@/components/expenses/ExpenseCard';
-import Card from '@/components/ui/Card';
-import LoadingSpinner from '@/components/ui/LoadingSpinner';
+import ExpenseDetailSheet, { type ExpenseDetail, type Person } from '@/components/expenses/ExpenseDetailSheet';
+import GroupRow from '@/components/groups/GroupRow';
+import EmptyState from '@/components/ui/EmptyState';
+import Wordmark from '@/components/ui/Wordmark';
+import { buttonClass } from '@/components/ui/Button';
+import { LedgerSkeleton, PageSkeleton } from '@/components/ui/Skeleton';
 import { calculateBalances, simplifyDebts, getUserBalance } from '@/lib/balances';
-import { TrendingUp, ArrowRight } from 'lucide-react';
 import Link from 'next/link';
 
 interface GroupData {
@@ -26,11 +28,13 @@ export default function DashboardPage() {
   const [totalOwed, setTotalOwed] = useState(0);
   const [totalOwing, setTotalOwing] = useState(0);
   const [loading, setLoading] = useState(true);
+  const [people, setPeople] = useState<Record<string, Person>>({});
+  const [selectedExpense, setSelectedExpense] = useState<ExpenseDetail | null>(null);
   const supabase = useMemo(() => createClient(), []);
 
   useEffect(() => {
     if (!user) {
-      setLoading(false);
+      if (!authLoading) setLoading(false);
       return;
     }
 
@@ -82,6 +86,8 @@ export default function DashboardPage() {
         acc[p.id] = p;
         return acc;
       }, {} as Record<string, any>);
+
+      setPeople(profilesMap);
 
       let overallOwed = 0;
       let overallOwing = 0;
@@ -143,140 +149,102 @@ export default function DashboardPage() {
     };
 
     fetchData();
-  }, [user, supabase]);
+  }, [user, authLoading, supabase]);
 
   if (authLoading) {
-    return <LoadingSpinner />;
+    return <PageSkeleton />;
   }
 
   return (
-    <div className="px-4 pt-6 space-y-5">
-      {/* Header */}
-      <motion.div
-        initial={{ opacity: 0, y: -10 }}
-        animate={{ opacity: 1, y: 0 }}
-      >
-        <p className="text-xs font-medium" style={{ color: 'var(--muted)' }}>
-          Welcome back
-        </p>
-        <h1 className="text-xl font-bold" style={{ color: 'var(--text)' }}>
-          {profile?.name || 'Friend'} 👋
-        </h1>
-      </motion.div>
+    <div className="page">
+      <header className="stack stack--tight">
+        <Wordmark className="lg:hidden" />
+        <h1 className="text-xl">Welcome back, {(profile?.name || 'Friend').split(' ')[0]}</h1>
+      </header>
 
-      {/* Balance Summary */}
       <BalanceSummary owed={totalOwed} owing={totalOwing} />
 
-      {/* Groups */}
-      <div>
-        <div className="flex items-center justify-between mb-3">
-          <h2 className="text-sm font-bold" style={{ color: 'var(--text)' }}>
-            Your Groups
-          </h2>
-          <Link
-            href="/groups"
-            className="text-xs font-medium flex items-center gap-1"
-            style={{ color: 'var(--color-primary)' }}
-          >
-            See all <ArrowRight size={12} />
-          </Link>
-        </div>
-
-        {groups.length === 0 ? (
-          <Card>
-            <div className="text-center py-4">
-              <p className="text-sm" style={{ color: 'var(--muted)' }}>
-                No groups yet. Create one to start splitting!
-              </p>
-              <Link
-                href="/groups/new"
-                className="text-sm font-semibold mt-2 inline-block"
-                style={{ color: 'var(--color-primary)' }}
-              >
-                + Create Group
-              </Link>
-            </div>
-          </Card>
-        ) : (
-          <div className="space-y-2">
-            {groups.map((group, i) => (
-              <Link key={group.id} href={`/groups/${group.id}`}>
-                <motion.div
-                  initial={{ opacity: 0, x: -10 }}
-                  animate={{ opacity: 1, x: 0 }}
-                  transition={{ delay: i * 0.1 }}
-                >
-                  <Card onClick={() => {}}>
-                    <div className="flex items-center justify-between">
-                      <div>
-                        <p className="text-sm font-semibold" style={{ color: 'var(--text)' }}>
-                          {group.name}
-                        </p>
-                        <p className="text-xs" style={{ color: 'var(--muted)' }}>
-                          {group.memberCount} members
-                        </p>
-                      </div>
-                      <div className="text-right">
-                        {group.balance.owed > 0 && (
-                          <p className="text-xs font-semibold" style={{ color: 'var(--color-success)' }}>
-                            +€{group.balance.owed.toFixed(2)}
-                          </p>
-                        )}
-                        {group.balance.owing > 0 && (
-                          <p className="text-xs font-semibold" style={{ color: 'var(--color-danger)' }}>
-                            -€{group.balance.owing.toFixed(2)}
-                          </p>
-                        )}
-                        {group.balance.owed === 0 && group.balance.owing === 0 && (
-                          <p className="text-xs" style={{ color: 'var(--muted)' }}>Settled ✓</p>
-                        )}
-                      </div>
-                    </div>
-                  </Card>
-                </motion.div>
-              </Link>
-            ))}
+      <div className="columns">
+        <section className="stack stack--tight" aria-labelledby="home-groups">
+          <div className="section-head">
+            <h2 id="home-groups">Your groups</h2>
+            <Link href="/groups" className="link">
+              See all
+            </Link>
           </div>
-        )}
-      </div>
 
-      {/* Recent Activity */}
-      <div>
-        <div className="flex items-center justify-between mb-3">
-          <h2 className="text-sm font-bold flex items-center gap-1.5" style={{ color: 'var(--text)' }}>
-            <TrendingUp size={14} /> Recent Activity
-          </h2>
-        </div>
-
-        {recentExpenses.length === 0 ? (
-          <Card>
-            <p className="text-sm text-center py-3" style={{ color: 'var(--muted)' }}>
-              No expenses yet
-            </p>
-          </Card>
-        ) : (
-          <div className="space-y-2">
-            {recentExpenses.map((expense: any) => {
-              const yourSplit = expense.expense_splits?.find(
-                (s: any) => s.user_id === user?.id
-              );
-              return (
-                <ExpenseCard
-                  key={expense.id}
-                  description={expense.description}
-                  amount={expense.total_amount}
-                  paidByName={expense.profiles?.name || 'Unknown'}
-                  paidByAvatar={expense.profiles?.avatar_url}
-                  date={expense.created_at}
-                  splitType={expense.split_type}
-                  yourShare={yourSplit?.amount_owed || 0}
-                  isYouPayer={expense.paid_by === user?.id}
+          {loading ? (
+            <LedgerSkeleton rows={3} />
+          ) : groups.length === 0 ? (
+            <EmptyState
+              title="No groups yet"
+              body="Create one to start splitting!"
+              action={
+                <Link href="/groups/new" className={buttonClass()}>
+                  Create group
+                </Link>
+              }
+            />
+          ) : (
+            <ul className="ledger">
+              {groups.map((group) => (
+                <GroupRow
+                  key={group.id}
+                  id={group.id}
+                  name={group.name}
+                  memberCount={group.memberCount}
+                  owed={group.balance.owed}
+                  owing={group.balance.owing}
                 />
-              );
-            })}
+              ))}
+            </ul>
+          )}
+        </section>
+
+        <section className="stack stack--tight" aria-labelledby="home-activity">
+          <div className="section-head">
+            <h2 id="home-activity">Recent activity</h2>
+            <Link href="/activity" className="link">
+              All activity
+            </Link>
           </div>
-        )}
+
+          {loading ? (
+            <LedgerSkeleton rows={5} />
+          ) : recentExpenses.length === 0 ? (
+            <EmptyState title="No expenses yet" body="Expenses added to your groups appear here." />
+          ) : (
+            <ul className="ledger">
+              {recentExpenses.map((expense: any) => {
+                const yourSplit = expense.expense_splits?.find(
+                  (s: any) => s.user_id === user?.id
+                );
+                return (
+                  <ExpenseCard
+                    key={expense.id}
+                    description={expense.description}
+                    amount={expense.total_amount}
+                    paidByName={expense.profiles?.name || 'Unknown'}
+                    paidByAvatar={expense.profiles?.avatar_url}
+                    date={expense.created_at}
+                    splitType={expense.split_type}
+                    yourShare={yourSplit?.amount_owed || 0}
+                    isYouPayer={expense.paid_by === user?.id}
+                    onClick={() => setSelectedExpense(expense)}
+                  />
+                );
+              })}
+            </ul>
+          )}
+        </section>
       </div>
+
+      <ExpenseDetailSheet
+        expense={selectedExpense}
+        people={people}
+        currentUserId={user?.id}
+        onClose={() => setSelectedExpense(null)}
+      />
     </div>
   );
 }

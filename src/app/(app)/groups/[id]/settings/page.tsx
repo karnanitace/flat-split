@@ -1,17 +1,16 @@
 'use client';
 
 import React, { useEffect, useState, useMemo } from 'react';
-import { motion } from 'framer-motion';
 import { useParams, useRouter } from 'next/navigation';
 import { useAuth } from '@/contexts/AuthContext';
 import { createClient } from '@/lib/supabase/client';
 import { leaveGroup } from '@/app/actions/expenses';
-import Card from '@/components/ui/Card';
 import Button from '@/components/ui/Button';
 import Avatar from '@/components/ui/Avatar';
-import LoadingSpinner from '@/components/ui/LoadingSpinner';
-import { ArrowLeft, Copy, Check, LogOut, Users, Share2 } from 'lucide-react';
-import Link from 'next/link';
+import EmptyState from '@/components/ui/EmptyState';
+import PageHeader from '@/components/layout/PageHeader';
+import { PageSkeleton } from '@/components/ui/Skeleton';
+import { Copy, Check, LogOut, Share2 } from 'lucide-react';
 
 export default function GroupSettingsPage() {
   const { id } = useParams<{ id: string }>();
@@ -95,106 +94,82 @@ export default function GroupSettingsPage() {
     router.push('/groups');
   };
 
-  if (loading) return <LoadingSpinner />;
-  if (!group) return null;
+  if (loading) return <PageSkeleton />;
+  if (!group) {
+    return (
+      <div className="page page--narrow">
+        <EmptyState title="Group not found" body="It may have been removed, or you may no longer be a member." />
+      </div>
+    );
+  }
 
   return (
-    <div className="px-4 pt-6 space-y-5">
-      {/* Header */}
-      <div className="flex items-center gap-3">
-        <Link href={`/groups/${id}`}>
-          <motion.button
-            whileTap={{ scale: 0.9 }}
-            className="w-9 h-9 rounded-xl flex items-center justify-center"
-            style={{ background: 'var(--surface)', border: '1px solid var(--border)' }}
-          >
-            <ArrowLeft size={18} style={{ color: 'var(--text)' }} />
-          </motion.button>
-        </Link>
-        <h1 className="text-xl font-bold" style={{ color: 'var(--text)' }}>
-          Settings
-        </h1>
-      </div>
+    <div className="page page--narrow">
+      <PageHeader
+        title="Settings"
+        subtitle={group.description ? `${group.name}: ${group.description}` : group.name}
+        backHref={`/groups/${id}`}
+        backLabel="Back to group"
+      />
 
-      {/* Group Info */}
-      <Card>
-        <div className="text-center">
-          <div
-            className="w-16 h-16 rounded-2xl mx-auto mb-3 flex items-center justify-center text-2xl"
-            style={{ background: 'linear-gradient(135deg, var(--color-primary), var(--color-secondary))' }}
-          >
-            {group.name.charAt(0).toUpperCase()}
-          </div>
-          <h2 className="font-bold text-lg" style={{ color: 'var(--text)' }}>{group.name}</h2>
-          {group.description && (
-            <p className="text-xs mt-1" style={{ color: 'var(--muted)' }}>{group.description}</p>
-          )}
-        </div>
-      </Card>
-
-      {/* Invite Section */}
-      <Card>
-        <h3 className="text-sm font-bold mb-3" style={{ color: 'var(--text)' }}>
-          Invite Members
-        </h3>
-        <div className="space-y-2">
-          <motion.button
-            whileTap={{ scale: 0.98 }}
-            onClick={copyInviteCode}
-            className="w-full flex items-center justify-between p-3 rounded-xl"
-            style={{ background: 'var(--surface)', border: '1px solid var(--border)' }}
-          >
-            <div>
-              <p className="text-xs" style={{ color: 'var(--muted)' }}>Invite Code</p>
-              <p className="text-sm font-mono font-bold" style={{ color: 'var(--color-primary)' }}>
-                {group.invite_code}
-              </p>
-            </div>
-            {copiedCode ? <Check size={16} style={{ color: 'var(--color-success)' }} /> : <Copy size={16} style={{ color: 'var(--muted)' }} />}
-          </motion.button>
-
-          <Button variant="secondary" fullWidth onClick={copyInviteLink}>
-            <Share2 size={16} />
-            {copiedLink ? 'Link Copied!' : 'Copy Invite Link'}
-          </Button>
-        </div>
-      </Card>
-
-      {/* Members List */}
-      <Card>
-        <h3 className="text-sm font-bold mb-3 flex items-center gap-1.5" style={{ color: 'var(--text)' }}>
-          <Users size={14} /> Members ({members.length})
-        </h3>
-        <div className="space-y-3">
-          {members.map((member) => (
-            <div key={member.id} className="flex items-center gap-3">
-              <Avatar name={member.name} src={member.avatar_url} size="md" />
-              <div className="flex-1">
-                <p className="text-sm font-medium" style={{ color: 'var(--text)' }}>
-                  {member.name} {member.id === user?.id && '(You)'}
-                </p>
-                <p className="text-xs" style={{ color: 'var(--muted)' }}>
-                  {member.email}
-                </p>
+      <div>
+        <section className="setting" aria-labelledby="settings-invite">
+          <h2 id="settings-invite">Invite members</h2>
+          <div className="setting__rows">
+            <div className="setting__row">
+              <div className="min-w-0">
+                <p className="setting__term">Invite code</p>
+                <p className="code">{group.invite_code}</p>
               </div>
-              {member.role === 'admin' && (
-                <span
-                  className="text-[10px] font-bold px-2 py-0.5 rounded-full"
-                  style={{ background: 'rgba(108,92,231,0.1)', color: 'var(--color-primary)' }}
-                >
-                  Admin
-                </span>
-              )}
+              <Button size="sm" variant="secondary" onClick={copyInviteCode}>
+                {copiedCode ? (
+                  <Check size={16} strokeWidth={1.75} aria-hidden="true" />
+                ) : (
+                  <Copy size={16} strokeWidth={1.75} aria-hidden="true" />
+                )}
+                {copiedCode ? 'Copied' : 'Copy'}
+              </Button>
             </div>
-          ))}
-        </div>
-      </Card>
+            <div className="setting__row">
+              <p className="setting__term">Invite link</p>
+              <Button size="sm" variant="secondary" onClick={copyInviteLink}>
+                <Share2 size={16} strokeWidth={1.75} aria-hidden="true" />
+                {copiedLink ? 'Link copied' : 'Copy invite link'}
+              </Button>
+            </div>
+          </div>
+        </section>
 
-      {/* Leave Group */}
-      <Button variant="danger" fullWidth onClick={handleLeaveGroup} loading={leaving}>
-        <LogOut size={16} />
-        Leave Group
-      </Button>
+        <section className="setting" aria-labelledby="settings-members">
+          <h2 id="settings-members">Members ({members.length})</h2>
+          <ul className="ledger">
+            {members.map((member) => (
+              <li key={member.id} className="ledger__item">
+                <div className="ledger__row">
+                  <Avatar name={member.name} src={member.avatar_url} size="md" />
+                  <span className="ledger__main">
+                    <span className="ledger__title">
+                      {member.name} {member.id === user?.id && '(You)'}
+                    </span>
+                    <span className="ledger__meta">{member.email}</span>
+                  </span>
+                  {member.role === 'admin' && <span className="tag">Admin</span>}
+                </div>
+              </li>
+            ))}
+          </ul>
+        </section>
+
+        <section className="setting" aria-labelledby="settings-leave">
+          <h2 id="settings-leave">Leave group</h2>
+          <div>
+            <Button variant="danger" onClick={handleLeaveGroup} loading={leaving}>
+              <LogOut size={16} strokeWidth={1.75} aria-hidden="true" />
+              Leave group
+            </Button>
+          </div>
+        </section>
+      </div>
     </div>
   );
 }

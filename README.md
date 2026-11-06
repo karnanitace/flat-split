@@ -66,6 +66,7 @@ GEMINI_API_KEY=your-gemini-api-key
 1. Go to your Supabase project → **SQL Editor**
 2. Run the contents of `supabase/setup.sql` to create all tables, RLS policies, and triggers
 3. *(If updating an existing database)* Run `supabase/fix-recursion.sql` for RLS policy fixes
+4. Run `supabase/allow-payer-selection.sql` so members can record an expense paid by someone else
 
 ### 4. Configure Supabase Storage
 

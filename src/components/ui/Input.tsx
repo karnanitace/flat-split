@@ -1,53 +1,40 @@
 'use client';
 
-import React from 'react';
+import React, { useId } from 'react';
 
 interface InputProps extends React.InputHTMLAttributes<HTMLInputElement> {
   label?: string;
   error?: string;
-  icon?: React.ReactNode;
+  /** A control inside the right edge of the field, such as a show-password toggle. */
+  trailing?: React.ReactNode;
 }
 
 const Input = React.forwardRef<HTMLInputElement, InputProps>(
-  ({ label, error, icon, className = '', ...props }, ref) => {
+  ({ label, error, trailing, className = '', id, ...props }, ref) => {
+    const autoId = useId();
+    const inputId = id || autoId;
+    const errorId = `${inputId}-error`;
+
     return (
       <div className="w-full">
         {label && (
-          <label
-            className="block text-xs font-medium mb-1.5 pl-1"
-            style={{ color: 'var(--muted)' }}
-          >
+          <label className="field__label" htmlFor={inputId}>
             {label}
           </label>
         )}
-        <div className="relative">
-          {icon && (
-            <div
-              className="absolute left-3 top-1/2 -translate-y-1/2"
-              style={{ color: 'var(--muted)' }}
-            >
-              {icon}
-            </div>
-          )}
+        <div className="field__box">
           <input
             ref={ref}
-            className={`
-              w-full rounded-2xl px-4 py-3 text-sm outline-none transition-all
-              focus:ring-2 focus:ring-[var(--color-primary)]/30
-              ${icon ? 'pl-10' : ''}
-              ${error ? 'ring-2 ring-[var(--color-danger)]/50' : ''}
-              ${className}
-            `}
-            style={{
-              background: 'var(--surface)',
-              color: 'var(--text)',
-              border: '1px solid var(--border)',
-            }}
+            id={inputId}
+            className={`field__input ${trailing ? 'field__input--trailing' : ''} ${className}`}
+            aria-invalid={error ? true : undefined}
+            aria-describedby={error ? errorId : undefined}
             {...props}
           />
+          {trailing && <div className="field__trailing">{trailing}</div>}
         </div>
         {error && (
-          <p className="text-xs mt-1 pl-1" style={{ color: 'var(--color-danger)' }}>
+          <p className="field__error" id={errorId}>
             {error}
           </p>
         )}

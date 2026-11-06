@@ -1,28 +1,25 @@
 'use client';
 
 import React, { useEffect, useState, useCallback, useMemo } from 'react';
-import { motion } from 'framer-motion';
 import { useParams } from 'next/navigation';
 import { useAuth } from '@/contexts/AuthContext';
 import { createClient } from '@/lib/supabase/client';
 import { createExpense, settleDebt } from '@/app/actions/expenses';
-import { calculateBalances, simplifyDebts, getUserBalance, formatCurrency } from '@/lib/balances';
+import { calculateBalances, simplifyDebts, getUserBalance } from '@/lib/balances';
 import BalanceSummary from '@/components/dashboard/BalanceSummary';
 import ExpenseCard from '@/components/expenses/ExpenseCard';
 import AddExpenseSheet from '@/components/expenses/AddExpenseSheet';
-import Card from '@/components/ui/Card';
+import ExpenseDetailSheet, { type ExpenseDetail } from '@/components/expenses/ExpenseDetailSheet';
+import PageHeader from '@/components/layout/PageHeader';
 import Button from '@/components/ui/Button';
 import Avatar from '@/components/ui/Avatar';
-import LoadingSpinner from '@/components/ui/LoadingSpinner';
+import EmptyState from '@/components/ui/EmptyState';
+import Money from '@/components/ui/Money';
+import Notice from '@/components/ui/Notice';
+import Segmented from '@/components/ui/Segmented';
+import { PageSkeleton } from '@/components/ui/Skeleton';
 import BottomSheet from '@/components/ui/BottomSheet';
-import {
-  Plus,
-  ArrowLeft,
-  Settings,
-  ArrowRightLeft,
-  Copy,
-  Check,
-} from 'lucide-react';
+import { Plus, Settings, Copy, Check } from 'lucide-react';
 import Link from 'next/link';
 
 export default function GroupDetailPage() {
@@ -40,10 +37,14 @@ export default function GroupDetailPage() {
   const [showSettleSheet, setShowSettleSheet] = useState(false);
   const [copiedCode, setCopiedCode] = useState(false);
   const [activeTab, setActiveTab] = useState<'expenses' | 'balances'>('expenses');
+  const [selectedExpense, setSelectedExpense] = useState<ExpenseDetail | null>(null);
+  const [settleTarget, setSettleTarget] = useState<{ to: string; amount: number } | null>(null);
+  const [settling, setSettling] = useState(false);
+  const [actionError, setActionError] = useState<string | null>(null);
 
   const fetchData = useCallback(async () => {
     if (!user) {
-      setLoading(false);
+      if (!authLoading) setLoading(false);
       return;
     }
 
@@ -136,7 +137,7 @@ export default function GroupDetailPage() {
     setDebts(simplifiedDebts);
     setUserBalance(getUserBalance(user.id, simplifiedDebts));
     setLoading(false);
-  }, [user, id, supabase]);
+  }, [user, authLoading, id, supabase]);
 
   useEffect(() => {
     fetchData();
@@ -145,23 +146,27 @@ export default function GroupDetailPage() {
   const handleAddExpense = async (data: {
     description: string;
     totalAmount: number;
+    paidBy?: string;
     splitType: 'equal' | 'exact' | 'percentage';
     splits: { userId: string; amountOwed: number }[];
   }) => {
-    await createExpense({
+    const result = await createExpense({
       groupId: id,
       ...data,
     });
+    if (result.error) return result.error;
     await fetchData();
+    return null;
   };
 
   const handleSettle = async (toUserId: string, amount: number) => {
-    await settleDebt({
+    const result = await settleDebt({
       groupId: id,
       toUserId,
       amount,
     });
     setShowSettleSheet(false);
+    setActionError(result.error);
     await fetchData();
   };
 
@@ -173,216 +178,186 @@ export default function GroupDetailPage() {
     }
   };
 
-  if (authLoading) return <LoadingSpinner />;
-  if (!group) return <div className="p-4 text-center" style={{ color: 'var(--muted)' }}>Group not found</div>;
+  if (authLoading || loading) return <PageSkeleton />;
+  if (!group) {
+    return (
+      <div className="page page--narrow">
+        <EmptyState title="Group not found" body="It may have been removed, or you may no longer be a member." />
+      </div>
+    );
+  }
+
+  const people = Object.fromEntries(members.map((m) => [m.id, m]));
+  const settleName = settleTarget ? people[settleTarget.to]?.name || 'Unknown' : '';
 
   return (
-    <div className="px-4 pt-6 space-y-5">
-      {/* Header */}
-      <div className="flex items-center justify-between">
-        <div className="flex items-center gap-3">
-          <Link href="/groups">
-            <motion.button
-              whileTap={{ scale: 0.9 }}
-              className="w-9 h-9 rounded-xl flex items-center justify-center"
-              style={{ background: 'var(--surface)', border: '1px solid var(--border)' }}
-            >
-              <ArrowLeft size={18} style={{ color: 'var(--text)' }} />
-            </motion.button>
+    <div className="page">
+      <PageHeader
+        title={group.name}
+        subtitle={`${members.length} member${members.length !== 1 ? 's' : ''}`}
+        backHref="/groups"
+        backLabel="Back to groups"
+        actions={
+          <Link href={`/groups/${id}/settings`} className="icon-btn" aria-label="Group settings">
+            <Settings size={20} strokeWidth={1.75} aria-hidden="true" />
           </Link>
-          <div>
-            <h1 className="text-lg font-bold" style={{ color: 'var(--text)' }}>
-              {group.name}
-            </h1>
-            <p className="text-xs" style={{ color: 'var(--muted)' }}>
-              {members.length} member{members.length !== 1 ? 's' : ''}
-            </p>
+        }
+      />
+
+      {actionError && <Notice>{actionError}</Notice>}
+
+      <div className="columns">
+        <div className="stack columns__sticky">
+          <BalanceSummary owed={userBalance.owed} owing={userBalance.owing} label="Your balance" />
+
+          <Button fullWidth onClick={() => setShowAddExpense(true)}>
+            <Plus size={18} strokeWidth={1.75} aria-hidden="true" />
+            Add expense
+          </Button>
+
+          <div className="flex items-center justify-between gap-3">
+            <div className="flex -space-x-1">
+              {members.map((member) => (
+                <Avatar
+                  key={member.id}
+                  name={member.name}
+                  src={member.avatar_url}
+                  size="sm"
+                  className="ring-2 ring-paper"
+                />
+              ))}
+            </div>
+            <button type="button" onClick={copyInviteCode} className="btn btn--ghost btn--sm min-w-0">
+              {copiedCode ? (
+                <Check size={16} strokeWidth={1.75} aria-hidden="true" />
+              ) : (
+                <Copy size={16} strokeWidth={1.75} aria-hidden="true" />
+              )}
+              {copiedCode ? 'Copied' : `Invite code ${group.invite_code}`}
+            </button>
           </div>
         </div>
-        <Link href={`/groups/${id}/settings`}>
-          <motion.button
-            whileTap={{ scale: 0.9 }}
-            className="w-9 h-9 rounded-xl flex items-center justify-center"
-            style={{ background: 'var(--surface)', border: '1px solid var(--border)' }}
-          >
-            <Settings size={18} style={{ color: 'var(--text)' }} />
-          </motion.button>
-        </Link>
-      </div>
 
-      {/* Balance */}
-      <BalanceSummary owed={userBalance.owed} owing={userBalance.owing} />
-
-      {/* Invite Code */}
-      <motion.button
-        whileTap={{ scale: 0.98 }}
-        onClick={copyInviteCode}
-        className="w-full flex items-center justify-between p-3 rounded-xl"
-        style={{ background: 'var(--surface)', border: '1px solid var(--border)' }}
-      >
-        <div className="flex items-center gap-2">
-          <span className="text-xs font-medium" style={{ color: 'var(--muted)' }}>
-            Invite Code:
-          </span>
-          <span className="text-sm font-mono font-bold" style={{ color: 'var(--color-primary)' }}>
-            {group.invite_code}
-          </span>
-        </div>
-        {copiedCode ? (
-          <Check size={16} style={{ color: 'var(--color-success)' }} />
-        ) : (
-          <Copy size={16} style={{ color: 'var(--muted)' }} />
-        )}
-      </motion.button>
-
-      {/* Members */}
-      <div className="flex -space-x-2">
-        {members.map((member) => (
-          <Avatar
-            key={member.id}
-            name={member.name}
-            src={member.avatar_url}
-            size="sm"
-            className="ring-2 ring-[var(--bg)]"
+        <div className="stack stack--tight">
+          <Segmented
+            label="Group view"
+            options={[
+              { value: 'expenses', label: 'Expenses' },
+              { value: 'balances', label: 'Who owes who' },
+            ]}
+            value={activeTab}
+            onChange={setActiveTab}
           />
-        ))}
-      </div>
 
-      {/* Tab Toggle */}
-      <div className="flex gap-2">
-        <button
-          onClick={() => setActiveTab('expenses')}
-          className="flex-1 py-2 rounded-xl text-xs font-semibold transition-all"
-          style={{
-            background: activeTab === 'expenses' ? 'var(--color-primary)' : 'var(--surface)',
-            color: activeTab === 'expenses' ? 'white' : 'var(--muted)',
-            border: `1px solid ${activeTab === 'expenses' ? 'transparent' : 'var(--border)'}`,
-          }}
-        >
-          Expenses
-        </button>
-        <button
-          onClick={() => setActiveTab('balances')}
-          className="flex-1 py-2 rounded-xl text-xs font-semibold transition-all"
-          style={{
-            background: activeTab === 'balances' ? 'var(--color-primary)' : 'var(--surface)',
-            color: activeTab === 'balances' ? 'white' : 'var(--muted)',
-            border: `1px solid ${activeTab === 'balances' ? 'transparent' : 'var(--border)'}`,
-          }}
-        >
-          Who Owes Who
-        </button>
-      </div>
-
-      {/* Content */}
-      {activeTab === 'expenses' ? (
-        <div className="space-y-2">
-          {expenses.length === 0 ? (
-            <Card>
-              <p className="text-sm text-center py-4" style={{ color: 'var(--muted)' }}>
-                No expenses yet. Add one!
-              </p>
-            </Card>
+          {activeTab === 'expenses' ? (
+            expenses.length === 0 ? (
+              <EmptyState title="No expenses yet" body="Add the first one and FlatSplit works out who owes who." />
+            ) : (
+              <ul className="ledger">
+                {expenses.map((expense: any) => {
+                  const yourSplit = expense.expense_splits?.find(
+                    (s: any) => s.user_id === user?.id
+                  );
+                  return (
+                    <ExpenseCard
+                      key={expense.id}
+                      description={expense.description}
+                      amount={expense.total_amount}
+                      paidByName={expense.profiles?.name || 'Unknown'}
+                      paidByAvatar={expense.profiles?.avatar_url}
+                      date={expense.created_at}
+                      splitType={expense.split_type}
+                      yourShare={yourSplit?.amount_owed || 0}
+                      isYouPayer={expense.paid_by === user?.id}
+                      onClick={() => setSelectedExpense(expense)}
+                    />
+                  );
+                })}
+              </ul>
+            )
+          ) : debts.length === 0 ? (
+            <EmptyState title="All settled up" body="Nobody in this group owes anything right now." />
           ) : (
-            expenses.map((expense: any) => {
-              const yourSplit = expense.expense_splits?.find(
-                (s: any) => s.user_id === user?.id
-              );
-              return (
-                <ExpenseCard
-                  key={expense.id}
-                  description={expense.description}
-                  amount={expense.total_amount}
-                  paidByName={expense.profiles?.name || 'Unknown'}
-                  paidByAvatar={expense.profiles?.avatar_url}
-                  date={expense.created_at}
-                  splitType={expense.split_type}
-                  yourShare={yourSplit?.amount_owed || 0}
-                  isYouPayer={expense.paid_by === user?.id}
-                />
-              );
-            })
-          )}
-        </div>
-      ) : (
-        <div className="space-y-2">
-          {debts.length === 0 ? (
-            <Card>
-              <p className="text-sm text-center py-4" style={{ color: 'var(--muted)' }}>
-                All settled up! 🎉
-              </p>
-            </Card>
-          ) : (
-            debts.map((debt, index) => {
-              const fromMember = members.find((m) => m.id === debt.from);
-              const toMember = members.find((m) => m.id === debt.to);
-              const isYouDebtor = debt.from === user?.id;
+            <ul className="ledger">
+              {debts.map((debt, index) => {
+                const fromMember = members.find((m) => m.id === debt.from);
+                const toMember = members.find((m) => m.id === debt.to);
+                const isYouDebtor = debt.from === user?.id;
+                const isYouCreditor = debt.to === user?.id;
 
-              return (
-                <motion.div
-                  key={index}
-                  initial={{ opacity: 0, y: 5 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  transition={{ delay: index * 0.08 }}
-                >
-                  <Card>
-                    <div className="flex items-center gap-3">
-                      <Avatar
-                        name={fromMember?.name || '?'}
-                        src={fromMember?.avatar_url}
-                        size="sm"
-                      />
-                      <div className="flex-1">
-                        <p className="text-sm" style={{ color: 'var(--text)' }}>
-                          <span className="font-semibold">
-                            {isYouDebtor ? 'You' : fromMember?.name}
-                          </span>
-                          {' '}owes{' '}
-                          <span className="font-semibold">
-                            {debt.to === user?.id ? 'you' : toMember?.name}
-                          </span>
-                        </p>
-                        <p className="text-lg font-bold" style={{ color: 'var(--color-danger)' }}>
-                          {formatCurrency(debt.amount)}
-                        </p>
-                      </div>
+                return (
+                  <li key={index} className="ledger__item">
+                    <div className="ledger__row">
+                      <Avatar name={fromMember?.name || '?'} src={fromMember?.avatar_url} size="md" />
+                      <span className="ledger__main">
+                        <span className="ledger__title">
+                          {isYouDebtor ? 'You' : fromMember?.name} {isYouDebtor ? 'owe' : 'owes'}{' '}
+                          {isYouCreditor ? 'you' : toMember?.name}
+                        </span>
+                        <Money
+                          amount={debt.amount}
+                          tone={isYouDebtor ? 'negative' : isYouCreditor ? 'positive' : undefined}
+                        />
+                      </span>
                       {isYouDebtor && (
                         <Button
                           size="sm"
-                          onClick={() => handleSettle(debt.to, debt.amount)}
+                          variant="secondary"
+                          onClick={() => {
+                            setSettleTarget(debt);
+                            setShowSettleSheet(true);
+                          }}
                         >
                           Settle
                         </Button>
                       )}
                     </div>
-                  </Card>
-                </motion.div>
-              );
-            })
+                  </li>
+                );
+              })}
+            </ul>
           )}
         </div>
-      )}
+      </div>
 
-      {/* Floating Add Button */}
-      <motion.button
-        whileTap={{ scale: 0.9 }}
-        whileHover={{ scale: 1.05 }}
-        onClick={() => setShowAddExpense(true)}
-        className="fixed bottom-24 right-4 max-w-md w-14 h-14 rounded-full flex items-center justify-center shadow-lg z-40"
-        style={{
-          background: 'linear-gradient(135deg, var(--color-primary), var(--color-secondary))',
-        }}
-      >
-        <Plus size={24} className="text-white" />
-      </motion.button>
-
-      {/* Add Expense Sheet */}
       <AddExpenseSheet
         isOpen={showAddExpense}
         onClose={() => setShowAddExpense(false)}
         members={members}
+        currentUserId={user?.id}
         onSubmit={handleAddExpense}
       />
+
+      <ExpenseDetailSheet
+        expense={selectedExpense}
+        people={people}
+        currentUserId={user?.id}
+        onClose={() => setSelectedExpense(null)}
+      />
+
+      <BottomSheet isOpen={showSettleSheet} onClose={() => setShowSettleSheet(false)} title="Settle up">
+        {settleTarget && (
+          <div className="stack">
+            <div>
+              <Money amount={settleTarget.amount} size="hero" />
+              <p className="mt-2 text-ink-2">
+                Record that you paid {settleName}. FlatSplit does not move the money itself.
+              </p>
+            </div>
+            <Button
+              fullWidth
+              loading={settling}
+              onClick={async () => {
+                setSettling(true);
+                await handleSettle(settleTarget.to, settleTarget.amount);
+                setSettling(false);
+              }}
+            >
+              Record payment
+            </Button>
+          </div>
+        )}
+      </BottomSheet>
     </div>
   );
 }

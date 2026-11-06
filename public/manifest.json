@@ -4,11 +4,11 @@
     "description": "Split bills with your flatmates. AI-powered receipt scanning.",
     "start_url": "/",
     "display": "standalone",
-    "background_color": "#0F0F1A",
-    "theme_color": "#7C3AED",
+    "background_color": "#F7F6F2",
+    "theme_color": "#2C3F2F",
     "icons": [
         {
-            "src": "/flat_split_logo.png",
+            "src": "/flat_split_mark_512.png",
             "sizes": "512x512",
             "type": "image/png",
             "purpose": "any maskable"

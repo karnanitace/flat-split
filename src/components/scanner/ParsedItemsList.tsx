@@ -1,11 +1,12 @@
 'use client';
 
 import React, { useState } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
 import Avatar from '@/components/ui/Avatar';
 import Button from '@/components/ui/Button';
+import Money from '@/components/ui/Money';
+import SplitLine from '@/components/ui/SplitLine';
 import { formatCurrency } from '@/lib/balances';
-import { Check, Users, List } from 'lucide-react';
+import { Users, List, ArrowLeft } from 'lucide-react';
 import type { ParsedItem } from '@/app/actions/ocr';
 
 interface Member {
@@ -95,218 +96,150 @@ export default function ParsedItemsList({
     setSubmitting(false);
   };
 
+  const iconProps = { size: 18, strokeWidth: 1.75, 'aria-hidden': true } as const;
+  const shares =
+    mode === 'select'
+      ? members.map((m) => ({ key: m.id, value: perPersonTotals.get(m.id) || 0 }))
+      : selectedFriends.map((id) => ({ key: id, value: 1 }));
+
   return (
-    <div className="space-y-4">
-      {/* Header */}
-      <div className="text-center">
-        {storeName && (
-          <p className="text-xs font-medium mb-1" style={{ color: 'var(--color-primary)' }}>
-            {storeName}
-          </p>
-        )}
-        <h3 className="text-lg font-bold" style={{ color: 'var(--text)' }}>
-          {formatCurrency(total)}
-        </h3>
-        <p className="text-xs" style={{ color: 'var(--muted)' }}>
-          {items.length} items detected
-        </p>
-      </div>
+    <div className="stack">
+      <header>
+        {storeName && <p className="statement__label">{storeName}</p>}
+        <Money amount={total} size="hero" />
+        <p className="mt-1 text-sm text-muted">{items.length} items detected</p>
+      </header>
 
-      {/* Items List */}
-      <div className="space-y-1.5">
-        {items.map((item, index) => (
-          <motion.div
-            key={index}
-            initial={{ opacity: 0, y: 5 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ delay: index * 0.05 }}
-            className="flex items-center justify-between p-3 rounded-xl"
-            style={{ background: 'var(--surface)', border: '1px solid var(--border)' }}
-          >
-            <div className="flex-1 min-w-0">
-              <p className="text-sm font-medium truncate" style={{ color: 'var(--text)' }}>
-                {item.name}
-              </p>
-              {item.quantity > 1 && (
-                <p className="text-[10px]" style={{ color: 'var(--muted)' }}>
-                  Qty: {item.quantity}
-                </p>
-              )}
-            </div>
-            <span className="text-sm font-bold ml-2" style={{ color: 'var(--text)' }}>
-              {formatCurrency(item.price)}
-            </span>
-
-            {/* Item assignment (only in select mode) */}
-            {mode === 'select' && (
-              <div className="flex gap-1 ml-2">
-                {members.map((member) => {
-                  const isAssigned = (itemAssignments[index] || []).includes(member.id);
-                  return (
-                    <button
-                      key={member.id}
-                      type="button"
-                      onClick={() => toggleItemAssignment(index, member.id)}
-                      className="relative"
-                    >
-                      <Avatar
-                        name={member.name}
-                        src={member.avatar_url}
-                        size="sm"
-                        className={`!w-6 !h-6 !text-[8px] transition-all ${
-                          isAssigned ? 'ring-2 ring-[var(--color-primary)]' : 'opacity-30'
-                        }`}
-                      />
-                      {isAssigned && (
-                        <div
-                          className="absolute -bottom-0.5 -right-0.5 w-3 h-3 rounded-full flex items-center justify-center"
-                          style={{ background: 'var(--color-primary)' }}
-                        >
-                          <Check size={8} className="text-white" />
-                        </div>
-                      )}
-                    </button>
-                  );
-                })}
+      <section aria-label="Receipt items">
+        <ul className="ledger border-t border-ink">
+          {items.map((item, index) => (
+            <li key={index} className="ledger__item">
+              <div className="ledger__row">
+                <span className="ledger__main">
+                  <span className="ledger__title">{item.name}</span>
+                  {item.quantity > 1 && <span className="ledger__meta">Qty: {item.quantity}</span>}
+                </span>
+                <Money amount={item.price} />
               </div>
-            )}
-          </motion.div>
-        ))}
-      </div>
 
-      {/* Mode Selection */}
+              {mode === 'select' && (
+                <div className="item-assign">
+                  {members.map((member) => {
+                    const isAssigned = (itemAssignments[index] || []).includes(member.id);
+                    return (
+                      <button
+                        key={member.id}
+                        type="button"
+                        className="item-assign__btn"
+                        aria-pressed={isAssigned}
+                        aria-label={`${member.name} shares ${item.name}`}
+                        onClick={() => toggleItemAssignment(index, member.id)}
+                      >
+                        <Avatar name={member.name} src={member.avatar_url} size="sm" />
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+            </li>
+          ))}
+        </ul>
+        <div className="ledger__total">
+          <span>Total</span>
+          <Money amount={total} />
+        </div>
+      </section>
+
       {mode === null && (
-        <div className="space-y-2 pt-2">
-          <Button
-            fullWidth
-            size="lg"
-            onClick={() => setMode('all')}
-          >
-            <Users size={18} />
-            Split All Equally
+        <div className="stack stack--tight">
+          <Button fullWidth size="lg" onClick={() => setMode('all')}>
+            <Users {...iconProps} />
+            Split all equally
           </Button>
-          <Button
-            variant="secondary"
-            fullWidth
-            size="lg"
-            onClick={() => setMode('select')}
-          >
-            <List size={18} />
-            Select Items Per Person
+          <Button variant="secondary" fullWidth size="lg" onClick={() => setMode('select')}>
+            <List {...iconProps} />
+            Select items per person
           </Button>
         </div>
       )}
 
-      {/* All mode - friend selection */}
-      <AnimatePresence>
-        {mode === 'all' && (
-          <motion.div
-            initial={{ opacity: 0, height: 0 }}
-            animate={{ opacity: 1, height: 'auto' }}
-            exit={{ opacity: 0, height: 0 }}
-            className="space-y-3"
-          >
-            <p className="text-xs font-medium" style={{ color: 'var(--muted)' }}>
-              Split equally between:
-            </p>
-            <div className="flex flex-wrap gap-2">
-              {members.map((member) => {
-                const isSelected = selectedFriends.includes(member.id);
-                return (
-                  <motion.button
-                    key={member.id}
-                    whileTap={{ scale: 0.95 }}
-                    onClick={() => toggleFriend(member.id)}
-                    className="flex items-center gap-2 px-3 py-2 rounded-xl transition-all"
-                    style={{
-                      background: isSelected ? 'rgba(108,92,231,0.1)' : 'var(--surface)',
-                      border: `1px solid ${isSelected ? 'var(--color-primary)' : 'var(--border)'}`,
-                    }}
-                  >
-                    <Avatar name={member.name} src={member.avatar_url} size="sm" className="!w-6 !h-6 !text-[8px]" />
-                    <span className="text-xs font-medium" style={{ color: 'var(--text)' }}>
-                      {member.name}
-                    </span>
-                    {isSelected && selectedFriends.length > 0 && (
-                      <span className="text-[10px] font-bold" style={{ color: 'var(--color-primary)' }}>
-                        {formatCurrency(total / selectedFriends.length)}
-                      </span>
-                    )}
-                  </motion.button>
-                );
-              })}
-            </div>
+      {mode === 'all' && (
+        <div className="stack stack--tight">
+          <p className="text-sm text-ink-2">Split equally between:</p>
+          <SplitLine label={`Split between ${selectedFriends.length} people`} parts={shares} />
+          <div className="choices">
+            {members.map((member) => {
+              const isSelected = selectedFriends.includes(member.id);
+              return (
+                <button
+                  key={member.id}
+                  type="button"
+                  className="choice"
+                  aria-pressed={isSelected}
+                  onClick={() => toggleFriend(member.id)}
+                >
+                  <Avatar name={member.name} src={member.avatar_url} size="xs" />
+                  {member.name}
+                  {isSelected && (
+                    <span className="money">{formatCurrency(total / selectedFriends.length)}</span>
+                  )}
+                </button>
+              );
+            })}
+          </div>
 
-            <Button
-              fullWidth
-              size="lg"
-              loading={submitting}
-              disabled={selectedFriends.length === 0}
-              onClick={handleSubmit}
-            >
-              Confirm Split
-            </Button>
-          </motion.div>
-        )}
-      </AnimatePresence>
-
-      {/* Select mode - per person totals */}
-      <AnimatePresence>
-        {mode === 'select' && (
-          <motion.div
-            initial={{ opacity: 0, height: 0 }}
-            animate={{ opacity: 1, height: 'auto' }}
-            exit={{ opacity: 0, height: 0 }}
-            className="space-y-3"
+          <Button
+            fullWidth
+            size="lg"
+            loading={submitting}
+            disabled={selectedFriends.length === 0}
+            onClick={handleSubmit}
           >
-            <p className="text-xs font-medium" style={{ color: 'var(--muted)' }}>
-              Tap member avatars on items to assign. Per-person totals:
-            </p>
-            <div className="space-y-2">
-              {members.map((member) => {
-                const memberTotal = perPersonTotals.get(member.id) || 0;
-                return (
-                  <div
-                    key={member.id}
-                    className="flex items-center gap-3 p-3 rounded-xl"
-                    style={{ background: 'var(--surface)', border: '1px solid var(--border)' }}
-                  >
+            Confirm split
+          </Button>
+        </div>
+      )}
+
+      {mode === 'select' && (
+        <div className="stack stack--tight">
+          <p className="text-sm text-ink-2">Tap member avatars on items to assign. Per-person totals:</p>
+          <SplitLine label="Each person's share of the assigned items" parts={shares} />
+          <ul className="ledger">
+            {members.map((member) => {
+              const memberTotal = perPersonTotals.get(member.id) || 0;
+              return (
+                <li key={member.id} className="ledger__item">
+                  <div className="ledger__row">
                     <Avatar name={member.name} src={member.avatar_url} size="sm" />
-                    <span className="flex-1 text-sm font-medium" style={{ color: 'var(--text)' }}>
-                      {member.name}
+                    <span className="ledger__main">
+                      <span className="ledger__title">{member.name}</span>
                     </span>
-                    <span
-                      className="text-sm font-bold"
-                      style={{ color: memberTotal > 0 ? 'var(--color-primary)' : 'var(--muted)' }}
-                    >
-                      {formatCurrency(Math.round(memberTotal * 100) / 100)}
-                    </span>
+                    <Money
+                      amount={Math.round(memberTotal * 100) / 100}
+                      tone={memberTotal > 0 ? undefined : 'muted'}
+                    />
                   </div>
-                );
-              })}
-            </div>
+                </li>
+              );
+            })}
+          </ul>
 
-            <Button
-              fullWidth
-              size="lg"
-              loading={submitting}
-              disabled={perPersonTotals.size === 0}
-              onClick={handleSubmit}
-            >
-              Confirm Split
-            </Button>
-          </motion.div>
-        )}
-      </AnimatePresence>
+          <Button
+            fullWidth
+            size="lg"
+            loading={submitting}
+            disabled={perPersonTotals.size === 0}
+            onClick={handleSubmit}
+          >
+            Confirm split
+          </Button>
+        </div>
+      )}
 
-      {/* Back button */}
       {mode !== null && (
-        <Button
-          variant="ghost"
-          fullWidth
-          onClick={() => setMode(null)}
-        >
-          ← Back to options
+        <Button variant="ghost" fullWidth onClick={() => setMode(null)}>
+          <ArrowLeft {...iconProps} />
+          Back to options
         </Button>
       )}
     </div>

@@ -1,10 +1,10 @@
 'use client';
 
 import React from 'react';
-import { motion } from 'framer-motion';
 import Avatar from '@/components/ui/Avatar';
+import Money from '@/components/ui/Money';
 import { formatCurrency } from '@/lib/balances';
-import { Receipt } from 'lucide-react';
+import { formatShortDate } from '@/lib/dates';
 
 interface ExpenseCardProps {
   description: string;
@@ -15,6 +15,9 @@ interface ExpenseCardProps {
   splitType: string;
   yourShare?: number;
   isYouPayer: boolean;
+  groupName?: string;
+  /** Leave the date out when a heading above the row already gives it. */
+  hideDate?: boolean;
   onClick?: () => void;
 }
 
@@ -24,60 +27,50 @@ export default function ExpenseCard({
   paidByName,
   paidByAvatar,
   date,
-  splitType,
   yourShare = 0,
   isYouPayer,
+  groupName,
+  hideDate = false,
   onClick,
 }: ExpenseCardProps) {
-  const formattedDate = new Date(date).toLocaleDateString('en-US', {
-    month: 'short',
-    day: 'numeric',
-  });
+  const meta = [
+    `${isYouPayer ? 'You' : paidByName} paid`,
+    groupName,
+    hideDate ? null : formatShortDate(date),
+  ]
+    .filter(Boolean)
+    .join(', ');
+
+  const lent = Math.round((amount - yourShare) * 100) / 100;
+
+  const content = (
+    <>
+      <Avatar name={paidByName} src={paidByAvatar} size="md" />
+      <span className="ledger__main">
+        <span className="ledger__title">{description}</span>
+        <span className="ledger__meta">{meta}</span>
+      </span>
+      <span className="ledger__side">
+        <Money amount={amount} />
+        {isYouPayer && lent > 0 && (
+          <span className="ledger__note ledger__note--positive">you lent {formatCurrency(lent)}</span>
+        )}
+        {!isYouPayer && yourShare > 0 && (
+          <span className="ledger__note ledger__note--negative">you owe {formatCurrency(yourShare)}</span>
+        )}
+      </span>
+    </>
+  );
 
   return (
-    <motion.div
-      initial={{ opacity: 0, x: -10 }}
-      animate={{ opacity: 1, x: 0 }}
-      whileTap={{ scale: 0.98 }}
-      className="flex items-center gap-3 p-3 rounded-2xl cursor-pointer transition-colors"
-      style={{ background: 'var(--card)', border: '1px solid var(--border)' }}
-      onClick={onClick}
-    >
-      {/* Icon */}
-      <div
-        className="w-10 h-10 rounded-xl flex items-center justify-center shrink-0"
-        style={{ background: 'rgba(108,92,231,0.1)' }}
-      >
-        <Receipt size={18} style={{ color: 'var(--color-primary)' }} />
-      </div>
-
-      {/* Details */}
-      <div className="flex-1 min-w-0">
-        <p className="text-sm font-semibold truncate" style={{ color: 'var(--text)' }}>
-          {description}
-        </p>
-        <div className="flex items-center gap-1.5 mt-0.5">
-          <Avatar name={paidByName} src={paidByAvatar} size="sm" className="!w-4 !h-4 !text-[8px]" />
-          <span className="text-xs" style={{ color: 'var(--muted)' }}>
-            {paidByName} paid · {formattedDate}
-          </span>
-        </div>
-      </div>
-
-      {/* Amount */}
-      <div className="text-right shrink-0">
-        <p className="text-sm font-bold" style={{ color: 'var(--text)' }}>
-          {formatCurrency(amount)}
-        </p>
-        {yourShare > 0 && (
-          <p
-            className="text-[10px] font-medium"
-            style={{ color: isYouPayer ? 'var(--color-success)' : 'var(--color-danger)' }}
-          >
-            {isYouPayer ? `you lent ${formatCurrency(amount - yourShare)}` : `you owe ${formatCurrency(yourShare)}`}
-          </p>
-        )}
-      </div>
-    </motion.div>
+    <li className="ledger__item">
+      {onClick ? (
+        <button type="button" className="ledger__row" onClick={onClick}>
+          {content}
+        </button>
+      ) : (
+        <div className="ledger__row">{content}</div>
+      )}
+    </li>
   );
 }

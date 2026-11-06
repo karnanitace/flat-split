@@ -1,15 +1,27 @@
 'use client';
 
 import React, { useEffect, useState, useMemo } from 'react';
-import { motion } from 'framer-motion';
 import Link from 'next/link';
 import { useAuth } from '@/contexts/AuthContext';
 import { createClient } from '@/lib/supabase/client';
-import Card from '@/components/ui/Card';
-import Button from '@/components/ui/Button';
-import LoadingSpinner from '@/components/ui/LoadingSpinner';
-import Avatar from '@/components/ui/Avatar';
-import { Plus, Users, ChevronRight } from 'lucide-react';
+import { buttonClass } from '@/components/ui/Button';
+import EmptyState from '@/components/ui/EmptyState';
+import GroupRow from '@/components/groups/GroupRow';
+import PageHeader from '@/components/layout/PageHeader';
+import { LedgerSkeleton, PageSkeleton } from '@/components/ui/Skeleton';
+import { calculateBalances, simplifyDebts, getUserBalance, type Settlement } from '@/lib/balances';
+import { formatShortDate } from '@/lib/dates';
+import { Plus } from 'lucide-react';
+
+interface GroupExpense {
+  id: string;
+  group_id: string;
+  paid_by: string;
+  total_amount: number;
+  description: string;
+  created_at: string;
+  expense_splits: { user_id: string; amount_owed: number }[] | null;
+}
 
 export default function GroupsPage() {
   const { user, loading: authLoading } = useAuth();
@@ -19,7 +31,7 @@ export default function GroupsPage() {
 
   useEffect(() => {
     if (!user) {
-      setLoading(false);
+      if (!authLoading) setLoading(false);
       return;
     }
 
@@ -38,102 +50,98 @@ export default function GroupsPage() {
           .select('group_id')
           .in('group_id', groupIds);
 
-        const groupsWithCounts = memberships.map((m: any) => ({
-          ...m.groups,
-          memberCount: (allMembers || []).filter((member: any) => member.group_id === m.group_id).length,
-        }));
+        const [expensesRes, settlementsRes] = await Promise.all([
+          supabase
+            .from('expenses')
+            .select('id, group_id, paid_by, total_amount, description, created_at, expense_splits(user_id, amount_owed)')
+            .in('group_id', groupIds)
+            .order('created_at', { ascending: false }),
+          supabase
+            .from('settlements')
+            .select('*')
+            .in('group_id', groupIds),
+        ]);
+
+        const allExpenses = (expensesRes.data || []) as unknown as GroupExpense[];
+        const allSettlements = (settlementsRes.data || []) as (Settlement & { group_id: string })[];
+
+        const groupsWithCounts = memberships.map((m: any) => {
+          const groupExpenses = allExpenses.filter((e) => e.group_id === m.group_id);
+          const balances = calculateBalances(
+            groupExpenses.map((e) => ({
+              id: e.id,
+              paid_by: e.paid_by,
+              total_amount: e.total_amount,
+              splits: e.expense_splits || [],
+            })),
+            allSettlements.filter((s) => s.group_id === m.group_id)
+          );
+          const latest = groupExpenses[0];
+
+          return {
+            ...m.groups,
+            memberCount: (allMembers || []).filter((member: any) => member.group_id === m.group_id).length,
+            balance: getUserBalance(user.id, simplifyDebts(balances)),
+            lastActivity: latest ? `${latest.description}, ${formatShortDate(latest.created_at)}` : null,
+          };
+        });
         setGroups(groupsWithCounts);
       }
       setLoading(false);
     };
 
     fetchGroups();
-  }, [user, supabase]);
+  }, [user, authLoading, supabase]);
 
-  if (authLoading) return <LoadingSpinner />;
+  if (authLoading) return <PageSkeleton />;
 
   return (
-    <div className="px-4 pt-6 space-y-5">
-      {/* Header */}
-      <div className="flex items-center justify-between">
-        <h1 className="text-xl font-bold" style={{ color: 'var(--text)' }}>
-          Groups
-        </h1>
-        <Link href="/groups/new">
-          <Button size="sm">
-            <Plus size={16} />
+    <div className="page">
+      <PageHeader
+        title="Groups"
+        actions={
+          <Link href="/groups/new" className={buttonClass('primary', 'sm')}>
+            <Plus size={16} strokeWidth={1.75} aria-hidden="true" />
             New
-          </Button>
-        </Link>
-      </div>
-
-      {/* Groups List */}
-      {groups.length === 0 ? (
-        <motion.div
-          initial={{ opacity: 0, scale: 0.95 }}
-          animate={{ opacity: 1, scale: 1 }}
-          className="text-center py-12"
-        >
-          <div
-            className="w-20 h-20 rounded-full mx-auto mb-4 flex items-center justify-center"
-            style={{ background: 'rgba(108,92,231,0.1)' }}
-          >
-            <Users size={32} style={{ color: 'var(--color-primary)' }} />
-          </div>
-          <h2 className="text-lg font-bold mb-1" style={{ color: 'var(--text)' }}>
-            No groups yet
-          </h2>
-          <p className="text-sm mb-4" style={{ color: 'var(--muted)' }}>
-            Create a group to start splitting expenses with friends
-          </p>
-          <Link href="/groups/new">
-            <Button>
-              <Plus size={16} />
-              Create Your First Group
-            </Button>
           </Link>
-        </motion.div>
-      ) : (
-        <div className="space-y-3">
-          {groups.map((group, index) => (
-            <Link key={group.id} href={`/groups/${group.id}`}>
-              <motion.div
-                initial={{ opacity: 0, y: 10 }}
-                animate={{ opacity: 1, y: 0 }}
-                transition={{ delay: index * 0.08 }}
-              >
-                <Card onClick={() => {}} padding="md">
-                  <div className="flex items-center gap-3">
-                    <div
-                      className="w-12 h-12 rounded-2xl flex items-center justify-center shrink-0 text-lg"
-                      style={{
-                        background: `linear-gradient(135deg, ${
-                          ['var(--color-primary)', 'var(--color-secondary)', 'var(--color-accent)'][
-                            index % 3
-                          ]
-                        }, ${
-                          ['var(--color-primary-dark)', 'var(--color-success)', 'var(--color-warning)'][
-                            index % 3
-                          ]
-                        })`,
-                      }}
-                    >
-                      {group.name.charAt(0).toUpperCase()}
-                    </div>
-                    <div className="flex-1 min-w-0">
-                      <p className="text-sm font-bold truncate" style={{ color: 'var(--text)' }}>
-                        {group.name}
-                      </p>
-                      <p className="text-xs" style={{ color: 'var(--muted)' }}>
-                        {group.memberCount} member{group.memberCount !== 1 ? 's' : ''}
-                      </p>
-                    </div>
-                    <ChevronRight size={18} style={{ color: 'var(--muted)' }} />
-                  </div>
-                </Card>
-              </motion.div>
+        }
+      />
+
+      {loading ? (
+        <LedgerSkeleton />
+      ) : groups.length === 0 ? (
+        <EmptyState
+          title="No groups yet"
+          body="Create a group to start splitting expenses with friends."
+          action={
+            <Link href="/groups/new" className={buttonClass()}>
+              <Plus size={16} strokeWidth={1.75} aria-hidden="true" />
+              Create your first group
             </Link>
-          ))}
+          }
+        />
+      ) : (
+        <div>
+          <div className="ledger-head" aria-hidden="true">
+            <span>Group</span>
+            <span>Members</span>
+            <span>Last activity</span>
+            <span>Your balance</span>
+          </div>
+          <ul className="ledger">
+            {groups.map((group) => (
+              <GroupRow
+                key={group.id}
+                id={group.id}
+                name={group.name}
+                memberCount={group.memberCount}
+                owed={group.balance.owed}
+                owing={group.balance.owing}
+                lastActivity={group.lastActivity}
+                wide
+              />
+            ))}
+          </ul>
         </div>
       )}
     </div>
