@@ -5,6 +5,7 @@ import { useAuth } from '@/contexts/AuthContext';
 import { createClient } from '@/lib/supabase/client';
 import BalanceSummary from '@/components/dashboard/BalanceSummary';
 import ExpenseCard from '@/components/expenses/ExpenseCard';
+import PendingPayments, { paymentsFor, type PaymentRecord } from '@/components/expenses/PendingPayments';
 import ExpenseDetailSheet, { type ExpenseDetail, type Person } from '@/components/expenses/ExpenseDetailSheet';
 import GroupRow from '@/components/groups/GroupRow';
 import EmptyState from '@/components/ui/EmptyState';
@@ -30,6 +31,8 @@ export default function DashboardPage() {
   const [loading, setLoading] = useState(true);
   const [people, setPeople] = useState<Record<string, Person>>({});
   const [selectedExpense, setSelectedExpense] = useState<ExpenseDetail | null>(null);
+  const [payments, setPayments] = useState<PaymentRecord[]>([]);
+  const [reloadKey, setReloadKey] = useState(0);
   const supabase = useMemo(() => createClient(), []);
 
   useEffect(() => {
@@ -79,7 +82,8 @@ export default function DashboardPage() {
 
       const allMembers = membersRes.data || [];
       const allExpenses = expensesRes.data || [];
-      const allSettlements = settlementsRes.data || [];
+      const settlementRows = settlementsRes.data || [];
+      const allSettlements = settlementRows.filter((s: any) => s.status === 'confirmed');
 
       // Build profiles lookup
       const profilesMap = (profilesRes.data || []).reduce((acc: any, p: any) => {
@@ -88,6 +92,16 @@ export default function DashboardPage() {
       }, {} as Record<string, any>);
 
       setPeople(profilesMap);
+
+      const groupNames = Object.fromEntries(
+        memberships.map((m: any) => [m.group_id, m.groups?.name])
+      );
+      setPayments(
+        paymentsFor(settlementRows as (PaymentRecord & { group_id: string })[], user.id).map((p) => ({
+          ...p,
+          groupName: groupNames[p.group_id],
+        }))
+      );
 
       let overallOwed = 0;
       let overallOwing = 0;
@@ -149,7 +163,7 @@ export default function DashboardPage() {
     };
 
     fetchData();
-  }, [user, authLoading, supabase]);
+  }, [user, authLoading, supabase, reloadKey]);
 
   if (authLoading) {
     return <PageSkeleton />;
@@ -163,6 +177,13 @@ export default function DashboardPage() {
       </header>
 
       <BalanceSummary owed={totalOwed} owing={totalOwing} />
+
+      <PendingPayments
+        payments={payments}
+        people={people}
+        currentUserId={user?.id}
+        onChanged={() => setReloadKey((key) => key + 1)}
+      />
 
       <div className="columns">
         <section className="stack stack--tight" aria-labelledby="home-groups">

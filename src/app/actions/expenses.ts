@@ -124,20 +124,69 @@ export async function settleDebt(formData: {
         return { error: 'Not authenticated' };
     }
 
-    const { error } = await supabase
-        .from('settlements')
-        .insert({
-            group_id: formData.groupId,
-            from_user: user.id,
-            to_user: formData.toUserId,
-            amount: formData.amount,
-        });
+    // Balances only change once the recipient confirms, so this goes through the database
+    const { data: status, error } = await supabase.rpc('record_settlement', {
+        p_group_id: formData.groupId,
+        p_to_user: formData.toUserId,
+        p_amount: formData.amount,
+    });
 
     if (error) {
-        return { error: error.message };
+        console.error('settleDebt error:', error);
+        return { error: 'Could not record the payment' };
+    }
+
+    if (status === 'duplicate') {
+        return { error: 'This payment is already waiting to be confirmed.' };
+    }
+
+    if (status !== 'pending' && status !== 'confirmed') {
+        return { error: 'Could not record the payment' };
     }
 
     revalidatePath(`/groups/${formData.groupId}`);
+    return { error: null };
+}
+
+export async function respondToSettlement(settlementId: string, accept: boolean) {
+    const supabase = await createClient();
+
+    const { data: updated, error } = await supabase.rpc('respond_to_settlement', {
+        p_settlement_id: settlementId,
+        p_accept: accept,
+    });
+
+    if (error) {
+        console.error('respondToSettlement error:', error);
+        return { error: 'Could not update the payment' };
+    }
+
+    if (!updated) {
+        return { error: 'This payment was already updated or withdrawn.' };
+    }
+
+    return { error: null };
+}
+
+/** Withdraws a pending payment or dismisses a rejected one. Confirmed ones can't be removed. */
+export async function removeSettlement(settlementId: string) {
+    const supabase = await createClient();
+
+    const { data, error } = await supabase
+        .from('settlements')
+        .delete()
+        .eq('id', settlementId)
+        .select('id');
+
+    if (error) {
+        console.error('removeSettlement error:', error);
+        return { error: 'Could not remove the payment' };
+    }
+
+    if (!data || data.length === 0) {
+        return { error: 'This payment was already confirmed or removed.' };
+    }
+
     return { error: null };
 }
 

@@ -59,6 +59,7 @@ export default function GroupsPage() {
           supabase
             .from('settlements')
             .select('*')
+            .eq('status', 'confirmed')
             .in('group_id', groupIds),
         ]);
 

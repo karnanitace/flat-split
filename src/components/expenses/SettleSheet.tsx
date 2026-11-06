@@ -160,7 +160,7 @@ function SettleBody({ target, recipientName, groupName, onRecord }: SettleBodyPr
 
         <div className="stack stack--tight">
           <Button fullWidth loading={recording} onClick={record}>
-            I’ve paid, record it
+            I’ve paid, ask {recipientName} to confirm
           </Button>
           <Button variant="ghost" fullWidth disabled={recording} onClick={() => setQr(null)}>
             Back
@@ -175,7 +175,7 @@ function SettleBody({ target, recipientName, groupName, onRecord }: SettleBodyPr
       <div>
         <Money amount={target.amount} size="hero" />
         <p className="mt-2 text-ink-2">
-          Pay {recipientName} from your banking app, then record it here. FlatSplit does not move the money itself.
+          Pay {recipientName} from your banking app, then record it here. The debt clears once they confirm it. FlatSplit does not move the money itself.
         </p>
       </div>
 

@@ -51,6 +51,7 @@ export default function ActivityPage() {
         supabase
           .from('settlements')
           .select('*')
+          .eq('status', 'confirmed')
           .in('group_id', groupIds)
           .order('settled_at', { ascending: false })
           .limit(20),

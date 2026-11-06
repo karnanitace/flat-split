@@ -18,6 +18,7 @@ import Money from '@/components/ui/Money';
 import Notice from '@/components/ui/Notice';
 import Segmented from '@/components/ui/Segmented';
 import { PageSkeleton } from '@/components/ui/Skeleton';
+import PendingPayments, { paymentsFor, type PaymentRecord } from '@/components/expenses/PendingPayments';
 import SettleSheet from '@/components/expenses/SettleSheet';
 import { Plus, Settings, Copy, Check } from 'lucide-react';
 import Link from 'next/link';
@@ -40,6 +41,7 @@ export default function GroupDetailPage() {
   const [selectedExpense, setSelectedExpense] = useState<ExpenseDetail | null>(null);
   const [settleTarget, setSettleTarget] = useState<{ to: string; amount: number } | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
+  const [payments, setPayments] = useState<PaymentRecord[]>([]);
 
   const fetchData = useCallback(async () => {
     if (!user) {
@@ -124,7 +126,11 @@ export default function GroupDetailPage() {
       })),
     }));
 
-    const formattedSettlements = (settlements || []).map((s: any) => ({
+    setPayments(paymentsFor((settlements || []) as PaymentRecord[], user.id));
+
+    // Only payments the recipient confirmed change what anyone owes
+    const confirmedSettlements = (settlements || []).filter((s: any) => s.status === 'confirmed');
+    const formattedSettlements = confirmedSettlements.map((s: any) => ({
       id: s.id,
       from_user: s.from_user,
       to_user: s.to_user,
@@ -238,6 +244,13 @@ export default function GroupDetailPage() {
         </div>
 
         <div className="stack stack--tight">
+          <PendingPayments
+            payments={payments}
+            people={people}
+            currentUserId={user?.id}
+            onChanged={fetchData}
+          />
+
           <Segmented
             label="Group view"
             options={[
@@ -283,6 +296,9 @@ export default function GroupDetailPage() {
                 const toMember = members.find((m) => m.id === debt.to);
                 const isYouDebtor = debt.from === user?.id;
                 const isYouCreditor = debt.to === user?.id;
+                const isWaiting = payments.some(
+                  (p) => p.status === 'pending' && p.from_user === debt.from && p.to_user === debt.to
+                );
 
                 return (
                   <li key={index} className="ledger__item">
@@ -298,7 +314,8 @@ export default function GroupDetailPage() {
                           tone={isYouDebtor ? 'negative' : isYouCreditor ? 'positive' : undefined}
                         />
                       </span>
-                      {isYouDebtor && (
+                      {isYouDebtor && isWaiting && <span className="ledger__note">Waiting</span>}
+                      {isYouDebtor && !isWaiting && (
                         <Button
                           size="sm"
                           variant="secondary"
