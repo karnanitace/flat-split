@@ -1,34 +1,38 @@
 'use server';
 
 import { createClient } from '@/lib/supabase/server';
-
-export interface ParsedItem {
-    name: string;
-    price: number;
-    quantity: number;
-}
+import { normalizeLines, reconcileReceipt, type ParsedItem } from '@/lib/receiptSplit';
 
 export interface ParsedReceipt {
     storeName: string | null;
     date: string | null;
     items: ParsedItem[];
+    /** Products and deposits, before refunds and coupons come off. */
     subtotal: number | null;
+    /** What the payer was actually charged. */
     total: number | null;
     rawText: string;
 }
 
-const GEMINI_PROMPT = `You are an expert receipt OCR parser, specializing in German supermarket receipts. Analyze this receipt image carefully and extract the purchased items.
+const GEMINI_PROMPT = `You are an expert receipt OCR parser, specializing in German supermarket receipts. Analyze this receipt image carefully and list every line that changes the amount paid.
+
+LINE KINDS:
+- "item": a purchased product.
+- "deposit": Pfand charged on a bottle or can, e.g. "Pfandartikel", "Pfand 0,25", "Einweg", "Mehrweg", "Flaschenpfand", "Dosenpfand". Always positive.
+- "refund": bottles returned or a Pfand voucher redeemed, e.g. "Leergut", "Pfandbon", "Pfand-Gutschein", "Flaschenbon". Always negative. Include it even if it is printed below Summe or as a payment method.
+- "discount": a coupon or price reduction, e.g. "Rabatt", "Coupon", "Gutschein", "Preisvorteil", "Mitarbeiterrabatt". Always negative.
 
 INSTRUCTIONS:
-1. Extract ONLY purchased product items (food, drinks, household products, pfand/deposit, etc.)
-2. EXCLUDE all of the following: Summe, Total, Gesamt, Kartenzahlung, Bargeld, Rückgeld, Steuer, MwSt, Brutto, Netto, payment info, card numbers, terminal info, loyalty programs, coupons
-3. Parse German price format: comma is decimal separator (e.g. "1,29" → 1.29, "12,99" → 12.99)
-4. Tax category letters (A, B) after prices should be ignored
-5. Handle quantity prefixes: "2 x Milch 0,99" → name="Milch", price=0.99, quantity=2
-6. Handle weight-based items: "0,532 kg x 2,99 EUR/kg" → calculate the total price
-7. Discount lines (e.g. "-0,50 RABATT") should be included as items with negative prices
-8. The store name is usually at the very top of the receipt
-9. The date is usually near the top in DD.MM.YYYY or DD.MM.YY format
+1. EXCLUDE: Summe, Total, Gesamt, Kartenzahlung, EC, Gegeben, Bargeld, Rückgeld, Steuer, MwSt, Brutto, Netto, card numbers, terminal info, TSE data, loyalty points.
+2. Parse German price format: comma is the decimal separator (e.g. "1,29" → 1.29).
+3. Tax markers after a price are NOT part of it: letters (A, B) or a rate column (7, 19). "3,99 7" means 3.99.
+4. "lineTotal" is the amount printed at the right of the line, for all pieces together.
+5. Multi-piece lines put the count on the next line, or before the name. "Wai Wai nudel 4,74" then "6 st x 0,79 EUR/st" → lineTotal=4.74, quantity=6, detail="6 × 0,79". "Buttercroissant" then "3 * 0,49 1,47" → lineTotal=1.47, quantity=3, detail="3 × 0,49". Do the same for deposits: "Pfandartikel 2 * 0,25 0,50" → lineTotal=0.50, quantity=2.
+6. Weighed goods are ONE line: "Chilli 0,94" then "0,118 kg x 7,99 EUR/kg" → lineTotal=0.94, quantity=1, detail="0,118 kg × 7,99 €/kg". Never use the weight as the quantity.
+7. Identical products on separate lines stay separate lines.
+8. "appliesTo": for a deposit, the 0-based index in "items" of the drink it belongs to, usually the line just above. For a discount on one product, that product's index. Use null if it applies to the whole receipt or you can't tell.
+9. The store name is usually at the very top of the receipt.
+10. The date is usually in DD.MM.YYYY or DD.MM.YY format.
 
 Known German stores: Kaufland, Aldi, Aldi Süd, Aldi Nord, Netto, Lidl, REWE, Edeka, Penny, Rossmann, dm, Müller, Norma, Real, Globus, Tegut, Famila, Combi, Hit, Nah&Gut
 
@@ -37,15 +41,16 @@ RESPOND WITH ONLY VALID JSON (no markdown, no explanation):
   "storeName": "Store Name or null",
   "date": "DD.MM.YYYY or null",
   "items": [
-    {"name": "Product Name", "price": 1.29, "quantity": 1}
+    {"name": "Product Name", "kind": "item", "lineTotal": 1.98, "quantity": 2, "detail": "2 × 0,99", "appliesTo": null}
   ],
   "total": 12.50
 }
 
 CRITICAL RULES:
-- "price" MUST be a number with DOT as decimal (1.29 not 1,29)
-- "total" is the receipt's Summe/Total (the final amount paid)
-- "quantity" defaults to 1 if not specified
+- "lineTotal" MUST be a number with DOT as decimal (1.29 not 1,29)
+- "total" is the amount actually charged, after every coupon and voucher
+- "quantity" is a whole number and defaults to 1
+- "detail" is null unless the receipt shows a calculation
 - If the image is blurry or unreadable, return {"storeName": null, "date": null, "items": [], "total": null}`;
 
 /**
@@ -144,7 +149,7 @@ export async function processReceipt(formData: FormData): Promise<{
                         ],
                         generationConfig: {
                             temperature: 0.1,
-                            maxOutputTokens: 4096,
+                            maxOutputTokens: 8192,
                         },
                     }),
                 });
@@ -244,23 +249,19 @@ export async function processReceipt(formData: FormData): Promise<{
         }
 
         // Build the ParsedReceipt
-        const items: ParsedItem[] = (parsed.items || []).map((item: any) => ({
-            name: String(item.name || '').trim(),
-            price: Number(item.price) || 0,
-            quantity: Number(item.quantity) || 1,
-        }));
+        const printedTotal = parsed.total != null ? Number(parsed.total) : null;
+        const { lines: items, total } = reconcileReceipt(normalizeLines(parsed.items), printedTotal);
 
-        const calculatedSubtotal = items.reduce(
-            (sum, item) => sum + item.price * item.quantity,
-            0
-        );
+        const subtotal = items
+            .filter((item) => item.kind === 'item' || item.kind === 'deposit')
+            .reduce((sum, item) => sum + item.price, 0);
 
         const receipt: ParsedReceipt = {
             storeName: parsed.storeName || null,
             date: parsed.date || null,
             items,
-            subtotal: Math.round(calculatedSubtotal * 100) / 100,
-            total: parsed.total != null ? Number(parsed.total) : Math.round(calculatedSubtotal * 100) / 100,
+            subtotal: Math.round(subtotal * 100) / 100,
+            total,
             rawText: responseText,
         };
 

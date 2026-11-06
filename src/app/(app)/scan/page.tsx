@@ -14,7 +14,8 @@ import EmptyState from '@/components/ui/EmptyState';
 import LoadingSpinner from '@/components/ui/LoadingSpinner';
 import Money from '@/components/ui/Money';
 import Notice from '@/components/ui/Notice';
-import type { ParsedReceipt, ParsedItem } from '@/app/actions/ocr';
+import type { ParsedReceipt } from '@/app/actions/ocr';
+import type { ParsedItem } from '@/lib/receiptSplit';
 import { Check } from 'lucide-react';
 import Link from 'next/link';
 
@@ -115,6 +116,7 @@ export default function ScanPage() {
     splitType: 'equal' | 'items';
     splits: { userId: string; amountOwed: number }[];
     items: ParsedItem[];
+    paidBy: string;
   }) => {
     if (!selectedGroup || !receipt) return;
 
@@ -124,6 +126,7 @@ export default function ScanPage() {
         ? `${receipt.storeName} receipt`
         : 'Scanned receipt',
       totalAmount: receipt.total || 0,
+      paidBy: data.paidBy,
       splitType: data.splitType,
       splits: data.splits,
       receiptUrl: receiptUrl || undefined,
@@ -173,7 +176,7 @@ export default function ScanPage() {
         <div className="stack">
           <Card>
             <p className="text-sm text-ink-2">
-              {receipt.storeName || 'Receipt'} scanned, {receipt.items.length} items
+              {receipt.storeName || 'Receipt'} scanned, {receipt.items.filter((item) => item.kind === 'item').length} items
             </p>
             <Money amount={receipt.total || 0} size="medium" />
           </Card>
@@ -210,12 +213,13 @@ export default function ScanPage() {
         </div>
       )}
 
-      {step === 'results' && receipt && (
+      {step === 'results' && receipt && user && (
         <ParsedItemsList
           items={receipt.items}
           total={receipt.total || 0}
           storeName={receipt.storeName}
           members={members}
+          currentUserId={user.id}
           onSubmit={handleSplitSubmit}
         />
       )}
