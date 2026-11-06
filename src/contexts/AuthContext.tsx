@@ -172,7 +172,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   };
 
   const signOut = async () => {
-    await supabase.auth.signOut();
+    // Local only: the default ends every session, which would log out all demo visitors
+    await supabase.auth.signOut({ scope: 'local' });
     setUser(null);
     setProfile(null);
     setSession(null);

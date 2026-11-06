@@ -192,52 +192,32 @@ export async function joinGroup(inviteCode: string) {
         return { error: 'Not authenticated' };
     }
 
-    const trimmedCode = inviteCode.trim().toUpperCase();
+    // Groups aren't readable before joining, so the database checks the code
+    const { data: result, error: joinError } = await supabase.rpc('join_group', { code: inviteCode });
 
-    // Find group by invite code (case-insensitive)
-    const { data: group, error: findError } = await supabase
-        .from('groups')
-        .select('id')
-        .eq('invite_code', trimmedCode)
-        .maybeSingle();
-
-    if (findError) {
-        console.error('joinGroup find error:', findError);
-        return { error: 'Failed to look up invite code' };
+    if (joinError) {
+        console.error('joinGroup error:', joinError);
+        return { error: 'Failed to join group' };
     }
 
-    if (!group) {
+    if (result.status === 'invalid') {
         return { error: 'Invalid invite code' };
     }
 
-    // Check if already a member (maybeSingle avoids error on no rows)
-    const { data: existing } = await supabase
-        .from('group_members')
-        .select('id')
-        .eq('group_id', group.id)
-        .eq('user_id', user.id)
-        .maybeSingle();
-
-    if (existing) {
+    if (result.status === 'already_member') {
         return { error: 'Already a member of this group' };
     }
 
-    // Join group
-    const { error: joinError } = await supabase
-        .from('group_members')
-        .insert({
-            group_id: group.id,
-            user_id: user.id,
-            role: 'member',
-        });
+    if (result.status === 'demo') {
+        return { error: 'Demo accounts can’t join other groups. Create your own account to try this.' };
+    }
 
-    if (joinError) {
-        console.error('joinGroup insert error:', joinError);
-        return { error: joinError.message };
+    if (result.status !== 'joined') {
+        return { error: 'Failed to join group' };
     }
 
     revalidatePath('/groups');
-    return { data: group, error: null };
+    return { data: { id: result.group_id as string }, error: null };
 }
 
 export async function leaveGroup(groupId: string) {

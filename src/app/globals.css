@@ -249,6 +249,8 @@
   .auth__panel { display: grid; gap: var(--space-lg); width: 100%; max-width: 24rem; grid-template-columns: minmax(0, 1fr); }
   .auth__or { display: flex; align-items: center; gap: var(--space-sm); color: var(--color-muted); font-size: var(--text-sm); }
   .auth__or::before, .auth__or::after { content: ""; flex: 1; height: var(--rule-hair); background: var(--color-rule); }
+  .auth__demo { display: grid; gap: var(--space-sm); padding-top: var(--space-lg); border-top: var(--rule-hair) solid var(--color-rule); }
+  .auth__demo-actions { display: grid; gap: var(--space-sm); grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr)); }
 
   /* Navigation */
   .nav { position: fixed; left: 0; right: 0; bottom: 0; z-index: var(--z-sticky-nav); padding-bottom: env(safe-area-inset-bottom); background: var(--color-surface); border-top: var(--rule-hair) solid var(--color-rule); }

@@ -17,11 +17,30 @@ const loginSchema = Yup.object({
   password: Yup.string().min(6, 'Min 6 characters').required('Password is required'),
 });
 
+// Shared public accounts for portfolio visitors. These passwords are meant to be public.
+const DEMO_ACCOUNTS = [
+  { label: 'Demo user abc', email: 'abc@gmail.com', password: 'abc1234' },
+  { label: 'Demo user xyz', email: 'xyz@gmail.com', password: 'xyz1234' },
+];
+
 export default function LoginPage() {
   const { signIn, signInWithGoogle } = useAuth();
   const router = useRouter();
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState('');
+  const [demoLoading, setDemoLoading] = useState<string | null>(null);
+
+  const signInAsDemo = async (account: (typeof DEMO_ACCOUNTS)[number]) => {
+    setError('');
+    setDemoLoading(account.email);
+    const { error } = await signIn(account.email, account.password);
+    if (error) {
+      setError(error);
+      setDemoLoading(null);
+    } else {
+      router.push('/');
+    }
+  };
 
   const formik = useFormik({
     initialValues: { email: '', password: '' },
@@ -72,7 +91,7 @@ export default function LoginPage() {
           }
         />
 
-        <Button type="submit" fullWidth size="lg" loading={formik.isSubmitting}>
+        <Button type="submit" fullWidth size="lg" loading={formik.isSubmitting} disabled={demoLoading !== null}>
           Sign in
         </Button>
       </form>
@@ -88,6 +107,27 @@ export default function LoginPage() {
           </svg>
         Continue with Google
       </Button>
+
+      <section className="auth__demo" aria-labelledby="demo-heading">
+        <h2 id="demo-heading" className="text-sm">Just looking around?</h2>
+        <p className="text-sm text-muted">
+          Explore with a demo account, no sign-up needed. Both share one flat that other visitors can see. It resets every hour, and each account gets 2 receipt scans a day.
+        </p>
+        <div className="auth__demo-actions">
+          {DEMO_ACCOUNTS.map((account) => (
+            <Button
+              key={account.email}
+              variant="secondary"
+              fullWidth
+              loading={demoLoading === account.email}
+              disabled={demoLoading !== null || formik.isSubmitting}
+              onClick={() => signInAsDemo(account)}
+            >
+              {account.label}
+            </Button>
+          ))}
+        </div>
+      </section>
 
       <p className="text-sm text-ink-2">
         Don&apos;t have an account?{' '}

@@ -95,6 +95,23 @@ export async function processReceipt(formData: FormData): Promise<{
             };
         }
 
+        // Demo accounts are public, so their scans are capped to protect the Gemini quota.
+        // Fails closed: if this can't be checked, no paid call is made.
+        const { data: scanAllowed, error: scanLimitError } = await supabase.rpc('claim_scan');
+
+        if (scanLimitError) {
+            console.error('[OCR] Scan limit check failed:', scanLimitError);
+            return { data: null, receiptUrl: null, error: 'Could not start the scan. Please try again.' };
+        }
+
+        if (!scanAllowed) {
+            return {
+                data: null,
+                receiptUrl: null,
+                error: 'This demo account has used its 2 scans for today. Create a free account to keep scanning.',
+            };
+        }
+
         // Upload to Supabase Storage (fire and forget — don't block scanning)
         let receiptUrl: string | null = null;
         const fileName = `${user.id}/${Date.now()}-${file.name}`;
