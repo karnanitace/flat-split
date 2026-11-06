@@ -68,6 +68,7 @@ GEMINI_API_KEY=your-gemini-api-key
 3. *(If updating an existing database)* Run `supabase/fix-recursion.sql` for RLS policy fixes
 4. Run `supabase/allow-payer-selection.sql` so members can record an expense paid by someone else
 5. Run `supabase/secure-access-and-demo.sql` to restrict data to group members and protect the demo accounts (needs the `pg_cron` extension)
+6. Run `supabase/photo-payment.sql` to store bank details for QR code payments
 
 ### 4. Configure Supabase Storage
 

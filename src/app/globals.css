@@ -212,6 +212,10 @@
   .code { font-variant-numeric: tabular-nums; font-weight: 500; overflow-wrap: anywhere; }
 
   /* Sheet */
+  /* Stays black on white in dark mode, or banking apps can't read it */
+  .qr { justify-self: center; width: min(100%, 16rem); background: #fff; border-radius: var(--radius-sheet); overflow: hidden; }
+  .qr img { display: block; width: 100%; height: auto; image-rendering: pixelated; }
+
   .sheet-backdrop { position: fixed; inset: 0; z-index: var(--z-modal); background: var(--color-scrim); }
   .sheet { position: fixed; bottom: 0; left: 0; right: 0; z-index: var(--z-modal); display: flex; flex-direction: column; width: 100%; max-width: 36rem; max-height: 90dvh; margin-inline: auto; border-radius: var(--radius-sheet) var(--radius-sheet) 0 0; background: var(--color-surface); outline: none; }
   .sheet--full { height: 90dvh; }

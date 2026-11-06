@@ -4,6 +4,7 @@ import React, { useState, useEffect } from 'react';
 import { useAuth } from '@/contexts/AuthContext';
 import Button from '@/components/ui/Button';
 import Avatar from '@/components/ui/Avatar';
+import BankDetailsSection from '@/components/profile/BankDetailsSection';
 import PageHeader from '@/components/layout/PageHeader';
 import { PageSkeleton } from '@/components/ui/Skeleton';
 import { Mark } from '@/components/ui/Wordmark';
@@ -60,6 +61,8 @@ export default function ProfilePage() {
             </div>
           </dl>
         </section>
+
+        {profile && <BankDetailsSection userId={profile.id} defaultName={profile.name} />}
 
         <section className="setting" aria-labelledby="profile-appearance">
           <h2 id="profile-appearance">Appearance</h2>

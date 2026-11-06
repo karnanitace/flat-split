@@ -18,7 +18,7 @@ import Money from '@/components/ui/Money';
 import Notice from '@/components/ui/Notice';
 import Segmented from '@/components/ui/Segmented';
 import { PageSkeleton } from '@/components/ui/Skeleton';
-import BottomSheet from '@/components/ui/BottomSheet';
+import SettleSheet from '@/components/expenses/SettleSheet';
 import { Plus, Settings, Copy, Check } from 'lucide-react';
 import Link from 'next/link';
 
@@ -39,7 +39,6 @@ export default function GroupDetailPage() {
   const [activeTab, setActiveTab] = useState<'expenses' | 'balances'>('expenses');
   const [selectedExpense, setSelectedExpense] = useState<ExpenseDetail | null>(null);
   const [settleTarget, setSettleTarget] = useState<{ to: string; amount: number } | null>(null);
-  const [settling, setSettling] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
 
   const fetchData = useCallback(async () => {
@@ -335,29 +334,14 @@ export default function GroupDetailPage() {
         onClose={() => setSelectedExpense(null)}
       />
 
-      <BottomSheet isOpen={showSettleSheet} onClose={() => setShowSettleSheet(false)} title="Settle up">
-        {settleTarget && (
-          <div className="stack">
-            <div>
-              <Money amount={settleTarget.amount} size="hero" />
-              <p className="mt-2 text-ink-2">
-                Record that you paid {settleName}. FlatSplit does not move the money itself.
-              </p>
-            </div>
-            <Button
-              fullWidth
-              loading={settling}
-              onClick={async () => {
-                setSettling(true);
-                await handleSettle(settleTarget.to, settleTarget.amount);
-                setSettling(false);
-              }}
-            >
-              Record payment
-            </Button>
-          </div>
-        )}
-      </BottomSheet>
+      <SettleSheet
+        isOpen={showSettleSheet}
+        onClose={() => setShowSettleSheet(false)}
+        target={settleTarget}
+        recipientName={settleName}
+        groupName={group.name}
+        onRecord={handleSettle}
+      />
     </div>
   );
 }
