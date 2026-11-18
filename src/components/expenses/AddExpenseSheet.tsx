@@ -11,6 +11,7 @@ import Money from '@/components/ui/Money';
 import Notice from '@/components/ui/Notice';
 import Segmented from '@/components/ui/Segmented';
 import SplitLine from '@/components/ui/SplitLine';
+import { parseDecimal, sanitizeDecimalInput } from '@/lib/decimal';
 
 interface Member {
   id: string;
@@ -35,9 +36,10 @@ interface AddExpenseSheetProps {
 
 const expenseSchema = Yup.object({
   description: Yup.string().required('Description is required'),
-  totalAmount: Yup.number()
-    .positive('Amount must be positive')
-    .required('Amount is required'),
+  totalAmount: Yup.string()
+    .required('Amount is required')
+    .test('is-number', 'Enter a valid amount', (v) => !Number.isNaN(parseDecimal(v)))
+    .test('positive', 'Amount must be positive', (v) => parseDecimal(v) > 0),
 });
 
 type SplitType = 'equal' | 'exact' | 'percentage';
@@ -78,12 +80,12 @@ export default function AddExpenseSheet({
     } else if (splitType === 'exact') {
       splits = selectedMembers.map((id) => ({
         userId: id,
-        amountOwed: parseFloat(exactAmounts[id] || '0'),
+        amountOwed: parseDecimal(exactAmounts[id]) || 0,
       }));
     } else if (splitType === 'percentage') {
       splits = selectedMembers.map((id) => ({
         userId: id,
-        amountOwed: Math.round((total * parseFloat(percentages[id] || '0')) / 100 * 100) / 100,
+        amountOwed: Math.round((total * (parseDecimal(percentages[id]) || 0)) / 100 * 100) / 100,
       }));
     }
 
@@ -96,7 +98,7 @@ export default function AddExpenseSheet({
     onSubmit: async (values) => {
       setSubmitting(true);
       setError(null);
-      const total = parseFloat(values.totalAmount as unknown as string);
+      const total = parseDecimal(values.totalAmount);
 
       const failure = await onSubmit({
         description: values.description,
@@ -128,7 +130,7 @@ export default function AddExpenseSheet({
     );
   };
 
-  const totalAmount = parseFloat(formik.values.totalAmount as unknown as string) || 0;
+  const totalAmount = parseDecimal(formik.values.totalAmount) || 0;
   const preview = selectedMembers.length > 0 ? buildSplits(totalAmount) : [];
   const shareOf = (id: string) => preview.find((s) => s.userId === id)?.amountOwed ?? 0;
   const assigned = Math.round(preview.reduce((sum, s) => sum + s.amountOwed, 0) * 100) / 100;
@@ -148,13 +150,14 @@ export default function AddExpenseSheet({
             <input
               id="expense-amount"
               className="amount__input"
-              type="number"
-              step="0.01"
+              type="text"
               inputMode="decimal"
+              autoComplete="off"
               placeholder="0.00"
               aria-invalid={amountError ? true : undefined}
               aria-describedby={amountError ? 'expense-amount-error' : undefined}
               {...formik.getFieldProps('totalAmount')}
+              onChange={(e) => formik.setFieldValue('totalAmount', sanitizeDecimalInput(e.target.value))}
             />
             <span className="amount__unit" aria-hidden="true">€</span>
           </div>
@@ -228,14 +231,15 @@ export default function AddExpenseSheet({
 
                   {isSelected && splitType === 'exact' && (
                     <input
-                      type="number"
-                      step="0.01"
+                      type="text"
                       inputMode="decimal"
+                      autoComplete="off"
                       placeholder="0.00"
                       aria-label={`Amount for ${member.name}`}
                       value={exactAmounts[member.id] || ''}
                       onChange={(e) => {
-                        setExactAmounts((prev) => ({ ...prev, [member.id]: e.target.value }));
+                        const value = sanitizeDecimalInput(e.target.value);
+                        setExactAmounts((prev) => ({ ...prev, [member.id]: value }));
                       }}
                       className="field__input split-row__input"
                     />
@@ -244,13 +248,15 @@ export default function AddExpenseSheet({
                   {isSelected && splitType === 'percentage' && (
                     <div className="flex items-center gap-1">
                       <input
-                        type="number"
+                        type="text"
                         inputMode="decimal"
+                        autoComplete="off"
                         placeholder="0"
                         aria-label={`Percentage for ${member.name}`}
                         value={percentages[member.id] || ''}
                         onChange={(e) => {
-                          setPercentages((prev) => ({ ...prev, [member.id]: e.target.value }));
+                          const value = sanitizeDecimalInput(e.target.value);
+                          setPercentages((prev) => ({ ...prev, [member.id]: value }));
                         }}
                         className="field__input split-row__input"
                       />
