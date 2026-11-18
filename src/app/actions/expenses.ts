@@ -98,17 +98,66 @@ export async function deleteExpense(expenseId: string, groupId: string) {
         return { error: 'Not authenticated' };
     }
 
-    const { error } = await supabase
+    // Any group member may delete; the database policy enforces membership
+    const { data, error } = await supabase
         .from('expenses')
         .delete()
         .eq('id', expenseId)
-        .eq('paid_by', user.id);
+        .select('id');
 
     if (error) {
-        return { error: error.message };
+        console.error('deleteExpense error:', error);
+        return { error: 'Could not delete the expense' };
+    }
+
+    if (!data || data.length === 0) {
+        return { error: 'This expense was already removed, or you can’t delete it.' };
     }
 
     revalidatePath(`/groups/${groupId}`);
+    return { error: null };
+}
+
+export async function updateExpense(formData: {
+    expenseId: string;
+    groupId: string;
+    description: string;
+    totalAmount: number;
+    paidBy: string;
+    splitType: 'equal' | 'exact' | 'percentage' | 'items';
+    splits: { userId: string; amountOwed: number }[];
+}) {
+    const supabase = await createClient();
+    const { data: { user } } = await supabase.auth.getUser();
+
+    if (!user) {
+        return { error: 'Not authenticated' };
+    }
+
+    // Expense and splits change together in one transaction in the database
+    const { data: status, error } = await supabase.rpc('update_expense', {
+        p_expense_id: formData.expenseId,
+        p_description: formData.description,
+        p_total_amount: formData.totalAmount,
+        p_paid_by: formData.paidBy,
+        p_split_type: formData.splitType,
+        p_splits: formData.splits.map((s) => ({ user_id: s.userId, amount_owed: s.amountOwed })),
+    });
+
+    if (error) {
+        console.error('updateExpense error:', error);
+        return { error: 'Could not save the changes' };
+    }
+
+    if (status === 'not_found') {
+        return { error: 'This expense was removed, or you’re no longer in this group.' };
+    }
+
+    if (status !== 'updated') {
+        return { error: 'Check the amount, payer and split, then try again.' };
+    }
+
+    revalidatePath(`/groups/${formData.groupId}`);
     return { error: null };
 }
 

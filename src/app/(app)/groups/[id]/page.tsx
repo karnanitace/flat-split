@@ -4,11 +4,11 @@ import React, { useEffect, useState, useCallback, useMemo } from 'react';
 import { useParams } from 'next/navigation';
 import { useAuth } from '@/contexts/AuthContext';
 import { createClient } from '@/lib/supabase/client';
-import { createExpense, settleDebt } from '@/app/actions/expenses';
+import { createExpense, deleteExpense, settleDebt, updateExpense } from '@/app/actions/expenses';
 import { calculateBalances, simplifyDebts, getUserBalance } from '@/lib/balances';
 import BalanceSummary from '@/components/dashboard/BalanceSummary';
 import ExpenseCard from '@/components/expenses/ExpenseCard';
-import AddExpenseSheet from '@/components/expenses/AddExpenseSheet';
+import AddExpenseSheet, { type ExpenseFormData } from '@/components/expenses/AddExpenseSheet';
 import ExpenseDetailSheet, { type ExpenseDetail } from '@/components/expenses/ExpenseDetailSheet';
 import PageHeader from '@/components/layout/PageHeader';
 import Button from '@/components/ui/Button';
@@ -35,6 +35,8 @@ export default function GroupDetailPage() {
   const [userBalance, setUserBalance] = useState({ owed: 0, owing: 0 });
   const [loading, setLoading] = useState(true);
   const [showAddExpense, setShowAddExpense] = useState(false);
+  // Kept after the sheet closes so its exit animation still shows the expense
+  const [editingExpense, setEditingExpense] = useState<ExpenseDetail | null>(null);
   const [showSettleSheet, setShowSettleSheet] = useState(false);
   const [copiedCode, setCopiedCode] = useState(false);
   const [activeTab, setActiveTab] = useState<'expenses' | 'balances'>('expenses');
@@ -148,18 +150,35 @@ export default function GroupDetailPage() {
     fetchData();
   }, [fetchData]);
 
-  const handleAddExpense = async (data: {
-    description: string;
-    totalAmount: number;
-    paidBy?: string;
-    splitType: 'equal' | 'exact' | 'percentage';
-    splits: { userId: string; amountOwed: number }[];
-  }) => {
-    const result = await createExpense({
-      groupId: id,
-      ...data,
-    });
+  const handleSaveExpense = async (data: ExpenseFormData) => {
+    const result = editingExpense
+      ? await updateExpense({
+          expenseId: editingExpense.id,
+          groupId: id,
+          ...data,
+          paidBy: data.paidBy || editingExpense.paid_by,
+        })
+      : await createExpense({ groupId: id, ...data });
     if (result.error) return result.error;
+    await fetchData();
+    return null;
+  };
+
+  const openAddExpense = () => {
+    setEditingExpense(null);
+    setShowAddExpense(true);
+  };
+
+  const openEditExpense = (expense: ExpenseDetail) => {
+    setSelectedExpense(null);
+    setEditingExpense(expense);
+    setShowAddExpense(true);
+  };
+
+  const handleDeleteExpense = async (expense: ExpenseDetail) => {
+    const result = await deleteExpense(expense.id, id);
+    if (result.error) return result.error;
+    setSelectedExpense(null);
     await fetchData();
     return null;
   };
@@ -215,7 +234,7 @@ export default function GroupDetailPage() {
         <div className="stack columns__sticky">
           <BalanceSummary owed={userBalance.owed} owing={userBalance.owing} label="Your balance" />
 
-          <Button fullWidth onClick={() => setShowAddExpense(true)}>
+          <Button fullWidth onClick={openAddExpense}>
             <Plus size={18} strokeWidth={1.75} aria-hidden="true" />
             Add expense
           </Button>
@@ -337,11 +356,13 @@ export default function GroupDetailPage() {
       </div>
 
       <AddExpenseSheet
+        key={editingExpense?.id ?? 'new'}
         isOpen={showAddExpense}
         onClose={() => setShowAddExpense(false)}
         members={members}
         currentUserId={user?.id}
-        onSubmit={handleAddExpense}
+        expense={editingExpense}
+        onSubmit={handleSaveExpense}
       />
 
       <ExpenseDetailSheet
@@ -349,6 +370,8 @@ export default function GroupDetailPage() {
         people={people}
         currentUserId={user?.id}
         onClose={() => setSelectedExpense(null)}
+        onEdit={openEditExpense}
+        onDelete={handleDeleteExpense}
       />
 
       <SettleSheet

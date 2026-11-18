@@ -5,6 +5,9 @@ import BottomSheet from '@/components/ui/BottomSheet';
 import Avatar from '@/components/ui/Avatar';
 import Money from '@/components/ui/Money';
 import SplitLine from '@/components/ui/SplitLine';
+import Button from '@/components/ui/Button';
+import Notice from '@/components/ui/Notice';
+import { Pencil, Trash2 } from 'lucide-react';
 import { createClient } from '@/lib/supabase/client';
 import { formatLongDate } from '@/lib/dates';
 
@@ -37,6 +40,9 @@ interface ExpenseDetailSheetProps {
   people: Record<string, Person>;
   currentUserId?: string;
   onClose: () => void;
+  onEdit?: (expense: ExpenseDetail) => void;
+  /** Resolves to an error message when the expense could not be deleted. */
+  onDelete?: (expense: ExpenseDetail) => Promise<string | null>;
 }
 
 const splitLabels: Record<string, string> = {
@@ -46,10 +52,32 @@ const splitLabels: Record<string, string> = {
   items: 'Split by receipt item',
 };
 
-export default function ExpenseDetailSheet({ expense, people, currentUserId, onClose }: ExpenseDetailSheetProps) {
+export default function ExpenseDetailSheet({
+  expense,
+  people,
+  currentUserId,
+  onClose,
+  onEdit,
+  onDelete,
+}: ExpenseDetailSheetProps) {
   const supabase = useMemo(() => createClient(), []);
   const [items, setItems] = useState<ExpenseItem[]>([]);
+  // Keyed by expense id so opening another expense starts without a pending confirm or error
+  const [confirmingId, setConfirmingId] = useState<string | null>(null);
+  const [deleting, setDeleting] = useState(false);
+  const [deleteFailure, setDeleteFailure] = useState<{ id: string; message: string } | null>(null);
   const expenseId = expense?.id;
+  const confirmingDelete = !!expenseId && confirmingId === expenseId;
+  const deleteError = deleteFailure && deleteFailure.id === expenseId ? deleteFailure.message : null;
+
+  const handleDelete = async () => {
+    if (!expense || !onDelete) return;
+    setDeleting(true);
+    setDeleteFailure(null);
+    const failure = await onDelete(expense);
+    setDeleting(false);
+    if (failure) setDeleteFailure({ id: expense.id, message: failure });
+  };
 
   useEffect(() => {
     if (!expenseId) return;
@@ -140,6 +168,47 @@ export default function ExpenseDetailSheet({ expense, people, currentUserId, onC
             <a className="link" href={expense.receipt_url} target="_blank" rel="noreferrer">
               View the receipt photo
             </a>
+          )}
+
+          {(onEdit || onDelete) && (
+            <div className="stack stack--tight">
+              {deleteError && <Notice>{deleteError}</Notice>}
+              {confirmingDelete ? (
+                <>
+                  <p className="text-ink-2" role="status">
+                    Delete this expense? Everyone’s balances will be recalculated without it.
+                  </p>
+                  <div className="flex gap-2">
+                    <Button variant="danger" fullWidth loading={deleting} onClick={handleDelete}>
+                      Delete
+                    </Button>
+                    <Button
+                      variant="secondary"
+                      fullWidth
+                      disabled={deleting}
+                      onClick={() => setConfirmingId(null)}
+                    >
+                      Cancel
+                    </Button>
+                  </div>
+                </>
+              ) : (
+                <div className="flex gap-2">
+                  {onEdit && (
+                    <Button variant="secondary" fullWidth onClick={() => onEdit(expense)}>
+                      <Pencil size={16} strokeWidth={1.75} aria-hidden="true" />
+                      Edit
+                    </Button>
+                  )}
+                  {onDelete && (
+                    <Button variant="ghost" fullWidth onClick={() => setConfirmingId(expense.id)}>
+                      <Trash2 size={16} strokeWidth={1.75} aria-hidden="true" />
+                      Delete
+                    </Button>
+                  )}
+                </div>
+              )}
+            </div>
           )}
         </div>
       )}

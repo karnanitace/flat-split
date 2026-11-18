@@ -70,6 +70,7 @@ GEMINI_API_KEY=your-gemini-api-key
 5. Run `supabase/secure-access-and-demo.sql` to restrict data to group members and protect the demo accounts (needs the `pg_cron` extension)
 6. Run `supabase/photo-payment.sql` to store bank details for QR code payments
 7. Run `supabase/confirm-settlements.sql` so payments only count once the recipient confirms them
+8. Run `supabase/edit-expenses.sql` so group members can edit or delete expenses
 
 ### 4. Configure Supabase Storage
 

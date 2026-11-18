@@ -19,19 +19,32 @@ interface Member {
   avatar_url: string | null;
 }
 
+/** An existing expense to edit. Without one the sheet adds a new expense. */
+export interface EditableExpense {
+  id: string;
+  description: string;
+  total_amount: number;
+  paid_by: string;
+  split_type: string;
+  expense_splits?: { user_id: string; amount_owed: number }[];
+}
+
+export interface ExpenseFormData {
+  description: string;
+  totalAmount: number;
+  paidBy?: string;
+  splitType: 'equal' | 'exact' | 'percentage' | 'items';
+  splits: { userId: string; amountOwed: number }[];
+}
+
 interface AddExpenseSheetProps {
   isOpen: boolean;
   onClose: () => void;
   members: Member[];
   currentUserId?: string;
+  expense?: EditableExpense | null;
   /** Resolves to an error message when the expense could not be saved. */
-  onSubmit: (data: {
-    description: string;
-    totalAmount: number;
-    paidBy?: string;
-    splitType: 'equal' | 'exact' | 'percentage';
-    splits: { userId: string; amountOwed: number }[];
-  }) => Promise<string | null | void>;
+  onSubmit: (data: ExpenseFormData) => Promise<string | null | void>;
 }
 
 const expenseSchema = Yup.object({
@@ -50,22 +63,60 @@ const splitOptions: { value: SplitType; label: string }[] = [
   { value: 'percentage', label: 'Percent' },
 ];
 
+/** Form state that reproduces an existing expense's split. Receipt-item splits open as exact amounts. */
+function initialSplitState(expense: EditableExpense) {
+  const splits = expense.expense_splits || [];
+  const splitType: SplitType =
+    expense.split_type === 'percentage' ? 'percentage' : expense.split_type === 'equal' ? 'equal' : 'exact';
+  const exactAmounts: Record<string, string> = {};
+  const percentages: Record<string, string> = {};
+
+  for (const s of splits) {
+    if (splitType === 'exact') exactAmounts[s.user_id] = String(s.amount_owed);
+    if (splitType === 'percentage' && expense.total_amount > 0) {
+      percentages[s.user_id] = String(Math.round((s.amount_owed / expense.total_amount) * 10000) / 100);
+    }
+  }
+
+  return { splitType, selected: splits.map((s) => s.user_id), exactAmounts, percentages };
+}
+
 export default function AddExpenseSheet({
   isOpen,
   onClose,
   members,
   currentUserId,
+  expense,
   onSubmit,
 }: AddExpenseSheetProps) {
-  const [splitType, setSplitType] = useState<SplitType>('equal');
+  const isEdit = !!expense;
+  // The parent remounts this sheet (via key) per expense, so initial state is enough
+  const [initial] = useState(() => (expense ? initialSplitState(expense) : null));
+  const [splitType, setSplitTypeState] = useState<SplitType>(initial?.splitType ?? 'equal');
   const [selectedMembers, setSelectedMembers] = useState<string[]>(
-    members.map((m) => m.id)
+    initial?.selected ?? members.map((m) => m.id)
   );
-  const [paidBy, setPaidBy] = useState(currentUserId);
-  const [exactAmounts, setExactAmounts] = useState<Record<string, string>>({});
-  const [percentages, setPercentages] = useState<Record<string, string>>({});
+  const [paidBy, setPaidBy] = useState(expense?.paid_by ?? currentUserId);
+  const [exactAmounts, setExactAmountsState] = useState<Record<string, string>>(initial?.exactAmounts ?? {});
+  const [percentages, setPercentagesState] = useState<Record<string, string>>(initial?.percentages ?? {});
+  const [splitTouched, setSplitTouched] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  // A receipt-item split keeps its label until someone changes the split by hand
+  const keepsItemSplit = expense?.split_type === 'items' && !splitTouched;
+  const setSplitType = (value: SplitType) => {
+    setSplitTouched(true);
+    setSplitTypeState(value);
+  };
+  const setExactAmounts: typeof setExactAmountsState = (value) => {
+    setSplitTouched(true);
+    setExactAmountsState(value);
+  };
+  const setPercentages: typeof setPercentagesState = (value) => {
+    setSplitTouched(true);
+    setPercentagesState(value);
+  };
 
   const buildSplits = (total: number) => {
     let splits: { userId: string; amountOwed: number }[] = [];
@@ -93,7 +144,10 @@ export default function AddExpenseSheet({
   };
 
   const formik = useFormik({
-    initialValues: { description: '', totalAmount: '' },
+    initialValues: {
+      description: expense?.description ?? '',
+      totalAmount: expense ? String(expense.total_amount) : '',
+    },
     validationSchema: expenseSchema,
     onSubmit: async (values) => {
       setSubmitting(true);
@@ -104,13 +158,18 @@ export default function AddExpenseSheet({
         description: values.description,
         totalAmount: total,
         paidBy,
-        splitType,
+        splitType: keepsItemSplit ? 'items' : splitType,
         splits: buildSplits(total),
       });
 
       setSubmitting(false);
       if (failure) {
         setError(failure);
+        return;
+      }
+
+      if (isEdit) {
+        onClose();
         return;
       }
 
@@ -125,6 +184,7 @@ export default function AddExpenseSheet({
   });
 
   const toggleMember = (id: string) => {
+    setSplitTouched(true);
     setSelectedMembers((prev) =>
       prev.includes(id) ? prev.filter((m) => m !== id) : [...prev, id]
     );
@@ -138,7 +198,7 @@ export default function AddExpenseSheet({
   const amountError = formik.touched.totalAmount ? formik.errors.totalAmount : undefined;
 
   return (
-    <BottomSheet isOpen={isOpen} onClose={onClose} title="Add expense" height="full">
+    <BottomSheet isOpen={isOpen} onClose={onClose} title={isEdit ? 'Edit expense' : 'Add expense'} height="full">
       <form onSubmit={formik.handleSubmit} className="stack" noValidate>
         {error && <Notice>{error}</Notice>}
 
@@ -196,6 +256,12 @@ export default function AddExpenseSheet({
 
         <div className="stack stack--tight">
           <Segmented label="Split type" options={splitOptions} value={splitType} onChange={setSplitType} />
+
+          {keepsItemSplit && (
+            <p className="text-sm text-muted">
+              Split by receipt item. Changing the split here saves it as exact amounts.
+            </p>
+          )}
 
           <SplitLine
             label={`Split between ${selectedMembers.length} ${selectedMembers.length === 1 ? 'person' : 'people'}`}
@@ -283,7 +349,7 @@ export default function AddExpenseSheet({
           loading={submitting}
           disabled={selectedMembers.length === 0}
         >
-          Add expense
+          {isEdit ? 'Save changes' : 'Add expense'}
         </Button>
       </form>
     </BottomSheet>
